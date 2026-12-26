@@ -2,12 +2,18 @@
 
 # Flowbar
 
-**A minimalist, hardware-accelerated Windows 11 taskbar, live telemetry dock, and Spotlight launcher built in Rust.**
+**Minimalist, hardware-accelerated Windows 11 taskbar replacement, live system telemetry dock, and Spotlight launcher built in Rust.**
 
-[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square&logo=windows11&logoColor=white)](https://github.com/stekodev1/flowbar/releases)
-[![Rust](https://img.shields.io/badge/Rust-DirectComposition%20%2F%20Direct2D-orange?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![Release](https://img.shields.io/github/v/release/stekodev1/flowbar?style=flat-square&color=6ea8fe)](https://github.com/stekodev1/flowbar/releases)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/stekodev1/flowbar/releases/latest)
+[![Rust](https://img.shields.io/badge/Rust-Direct2D%20%2F%20DirectComposition-F74C00?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Latest Release](https://img.shields.io/github/v/release/stekodev1/flowbar?style=for-the-badge&color=6ea8fe)](https://github.com/stekodev1/flowbar/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-1f2937?style=for-the-badge)](LICENSE)
+
+<br/>
+
+[![Download Flowbar for Windows 11](https://img.shields.io/badge/⬇%20Download%20Flowbar%20(.exe)-6ea8fe?style=for-the-badge&labelColor=11141c&color=6ea8fe)](https://github.com/stekodev1/flowbar/releases/latest/download/flowbar-x86_64.exe)
+&nbsp;
+[![View All Releases](https://img.shields.io/badge/View%20Releases%20%26%20SHA--256-161a24?style=for-the-badge&color=161a24)](https://github.com/stekodev1/flowbar/releases)
 
 <br/>
 
@@ -17,39 +23,30 @@
 
 ---
 
-## Highlights
+## Download & Install
 
-| Module | What it does |
-| :--- | :--- |
-| **Native Windows 11 Dock** | Replaces the stock taskbar cleanly with instant logon startup, multi-monitor support, DWM hover window previews, and native tray right-click menus. |
-| **Architectural UI** | Matte obsidian-graphite palette, crisp `1px` hairline borders, squircle geometry, and `#6ea8fe` ice-blue accents rendered directly via DirectComposition & Direct2D. |
-| **Live Telemetry & NVML GPU** | CPU, RAM, Disk, Network throughput, and NVIDIA GPU load, temperature, **VRAM usage**, and **Power Draw (Watts)** via `nvml.dll` — with smart thermal/load tinting and zero external drivers. |
-| **Spotlight (`Win + Space`)** | Instant floating search for apps, files, web shortcuts, inline calculator, category badges, and quick commands (`kill <app>`, `lock`, `sleep`, `restart`, `> command`). |
-| **Home & Quick Settings** | Click the clock for Focus timer, clipboard/screenshot Stash, To-do list, and calendar. Scroll the mouse wheel on Status to adjust volume inline. |
-| **Auto Media Pill** | Appears automatically when music or video plays (SMTC + direct Spotify desktop fallback, compatible with VoiceMeeter routing) with inline playback controls. |
+> **Requirements:** Windows 11 (x64) · Single `~3.5 MB` standalone binary · Zero external runtimes or drivers required.
 
-## Performance
+### Option 1 — One-Line PowerShell Install *(Recommended)*
 
-Built for daily use with minimal footprint (measured on Windows 11 Pro, 3 monitors):
+Downloads the latest release, automatically verifies its **SHA-256** checksum, installs Flowbar to `%LOCALAPPDATA%\Programs\Flowbar`, and enables instant logon startup:
 
-| Metric | Measurement |
-| :--- | ---: |
-| **Release binary** | `~3.5 MB` (single `.exe`, zero runtime dependencies) |
-| **Private RAM (idle)** | `~52 MB` |
-| **Working Set RAM (idle)** | `~103 MB` |
-| **Idle CPU (3s avg)** | `~0.6%` |
+```powershell
+irm https://raw.githubusercontent.com/stekodev1/flowbar/main/get.ps1 | iex
+```
 
-## Installation
+### Option 2 — Direct `.exe` Download
 
-### Option 1 — Download Prebuilt Binary
-Grab the latest `flowbar-x86_64.exe` from [**Releases**](https://github.com/stekodev1/flowbar/releases) and install it with one command:
+1. Download [**`flowbar-x86_64.exe`**](https://github.com/stekodev1/flowbar/releases/latest/download/flowbar-x86_64.exe) from the [latest release](https://github.com/stekodev1/flowbar/releases/latest).
+2. Run `--install` from PowerShell (or launch it directly to try it first):
 
 ```powershell
 .\flowbar-x86_64.exe --install
 ```
 
-### Option 2 — Build from Source
-Requires [Rust](https://rustup.rs/) (stable toolchain):
+### Option 3 — Build from Source
+
+Requires the [Rust](https://rustup.rs/) stable toolchain:
 
 ```powershell
 git clone https://github.com/stekodev1/flowbar.git
@@ -57,14 +54,44 @@ cd flowbar
 .\install.ps1
 ```
 
-`install.ps1` compiles `flowbar.exe` in `--release`, installs it to `%LOCALAPPDATA%\Programs\Flowbar`, enables instant logon startup, and launches Flowbar cleanly.
+<details>
+<summary><strong>Uninstall &amp; Portable Mode</strong></summary>
 
-### Uninstall
-To remove Flowbar and restore the native Windows taskbar immediately:
+<br/>
+
+**Uninstall cleanly** (removes startup entry and restores the native Windows taskbar immediately):
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Flowbar\flowbar.exe" --uninstall
 ```
+
+**Portable mode:** set `FLOWBAR_HOME` to any folder before launching `flowbar.exe` to keep `config.toml` and state self-contained.
+
+</details>
+
+---
+
+## Highlights
+
+| Module | What it does |
+| :--- | :--- |
+| **Native Windows 11 Dock** | Replaces the stock taskbar cleanly with instant logon startup, multi-monitor support, DWM hover window previews, and native tray right-click menus. |
+| **Architectural UI** | Matte obsidian-graphite palette, crisp `1px` hairline borders, squircle geometry, and `#6ea8fe` ice-blue accents rendered via DirectComposition & Direct2D. |
+| **Live Telemetry & NVML GPU** | CPU, RAM, Disk, Network throughput, and NVIDIA GPU load, temperature, **VRAM usage**, and **Power Draw (Watts)** via `nvml.dll` — with smart thermal/load tinting and zero extra drivers. |
+| **Spotlight (`Win + Space`)** | Instant floating search for apps, files, web shortcuts, inline calculator, category badges, and quick commands (`kill <app>`, `lock`, `sleep`, `restart`, `> command`). |
+| **Home & Quick Settings** | Click the clock for Focus timer, clipboard/screenshot Stash, To-do list, and calendar. Scroll the mouse wheel on Status to adjust system volume inline. |
+| **Auto Media Pill** | Appears automatically when music or video plays (SMTC + direct Spotify fallback, compatible with VoiceMeeter routing) with inline playback controls. |
+
+## Performance
+
+Built for always-on daily use with minimal footprint (measured on Windows 11 Pro, 3 monitors):
+
+| Metric | Measurement |
+| :--- | ---: |
+| **Binary size (`--release`)** | `~3.5 MB` standalone `.exe` |
+| **Private RAM (idle)** | `~52 MB` |
+| **Working Set RAM (idle)** | `~103 MB` |
+| **Idle CPU (3s avg)** | `~0.6%` |
 
 ## Shortcuts
 
@@ -87,7 +114,8 @@ flowbar/
 │   ├── platform/   # Win32 taskbar hook, windows, tray, audio, SMTC/Spotify, stats & NVML
 │   └── shell/      # Event loop, hotkeys, Spotlight commands, and UI views
 ├── docs/           # Vector showcase artwork
-└── install.ps1     # One-command release build & install
+├── get.ps1         # One-line binary installer with SHA-256 verification
+└── install.ps1     # One-command build-from-source installer
 ```
 
 ## License
