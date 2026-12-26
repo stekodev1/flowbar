@@ -1,0 +1,25 @@
+[package]
+name = "smooth-shell"
+description = "Flowbar — minimalist Windows 11 taskbar replacement and Spotlight launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "flowbar"
+path = "src/main.rs"
+
+[dependencies]
+smooth-core.workspace = true
+smooth-motion.workspace = true
+smooth-compose.workspace = true
+smooth-platform.workspace = true
+serde_json.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+
+[build-dependencies]
+winresource = "0.1"
