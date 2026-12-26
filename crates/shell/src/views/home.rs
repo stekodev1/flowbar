@@ -8,9 +8,9 @@ use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
 
-const W: f32 = 456.0;
-const PAD: f32 = 18.0;
-const LIST: f32 = 186.0;
+const W: f32 = 424.0;
+const PAD: f32 = 16.0;
+const LIST: f32 = 178.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
@@ -60,8 +60,10 @@ pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
-    let mut head = a.cut_top(50.0);
-    a.cut_top(12.0);
+    let mut head = a.cut_top(48.0);
+    a.cut_top(6.0);
+    ui.p.fill(a.cut_top(1.0), 0.0, c.line);
+    a.cut_top(10.0);
     let set = head.cut_right(36.0);
     ui.icon_button(set.center(34.0, 34.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     if let Some(r) = st.update.newer() {
@@ -132,7 +134,8 @@ fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
     let tint = music_color(st);
-    ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
+    ui.p.fill_gradient(r, 11.0, &[(0.0, tint.alpha(0.22)), (1.0, tint.alpha(0.06))], true);
+    ui.p.stroke(r, 11.0, 1.0, c.line);
     let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
     match &st.cover {
@@ -353,11 +356,11 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {
             let d = first.add((week * 7 + i) as i64);
             let on = d == st.day;
-            let q = r.center(36.0, 36.0);
+            let q = r.center(34.0, 34.0);
             if on {
-                ui.p.fill(q, 12.0, c.accent);
+                ui.p.fill(q, 8.5, c.accent);
             } else if d == today {
-                ui.p.stroke(q, 12.0, 1.5, c.accent);
+                ui.p.stroke(q, 8.5, 1.5, c.accent);
             }
             let col = if on {
                 c.on_accent

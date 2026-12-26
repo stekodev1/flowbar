@@ -531,13 +531,13 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.gap(3.0);
         f.add(SEARCH_W - 6.0, |ui, r| {
             let pill = r.center(r.w, 30.0);
-            ui.p.fill(pill, 15.0, c.card);
-            ui.p.stroke(pill, 15.0, 1.0, c.line);
+            ui.p.fill(pill, 9.0, c.card);
+            ui.p.stroke(pill, 9.0, 1.0, c.line);
             let mut inner = pill.inset(11.0, 0.0);
             ui.p.icon(g::SEARCH, inner.cut_left(15.0), 13.0, c.dim);
             inner.cut_left(7.0);
             ui.text(tr("Search"), inner, 12.5, 400, c.dim);
-            let s = ui.spot(pill, tr("Search"), 15.0, Act::Toggle(What::Spotlight));
+            let s = ui.spot(pill, tr("Search"), 9.0, Act::Toggle(What::Spotlight));
             s.alt = Act::Open(What::Menu(Menu::Bar));
         });
         f.gap(4.0);

@@ -9,7 +9,7 @@ use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::*;
 use windows::Storage::Streams::*;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindow, PostMessageW, WM_APPCOMMAND};
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindow, PostMessageW, WM_APPCOMMAND};
 
 type Session = GlobalSystemMediaTransportControlsSession;
 type Manager = GlobalSystemMediaTransportControlsSessionManager;
@@ -226,21 +226,55 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
 }
 
 /// Direct Spotify Desktop fallback: works regardless of SMTC settings or VoiceMeeter audio routing.
-fn spotify_window() -> Option<(isize, String, String)> {
+/// Fast-paths a cached HWND via `IsWindow` + `GetWindowTextW` (~1us, zero `EnumWindows` / `OpenProcess`).
+fn spotify_window(cached: Option<&(isize, String)>) -> Option<(isize, String, String)> {
+    if let Some((h, exe)) = cached {
+        let hwnd = HWND(*h as _);
+        unsafe {
+            if IsWindow(Some(hwnd)).as_bool() {
+                let mut buf = [0u16; 256];
+                let n = GetWindowTextW(hwnd, &mut buf);
+                if n > 0 {
+                    let title = String::from_utf16_lossy(&buf[..n as usize]);
+                    if title.contains(" - ") || title.starts_with("Spotify") {
+                        return Some((*h, exe.clone(), title));
+                    }
+                }
+            }
+        }
+    }
     struct Found(Option<(isize, String, String)>);
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
             let out = &mut *(l.0 as *mut Found);
+            let mut cls = [0u16; 32];
+            let cn = GetClassNameW(h, &mut cls);
+            if cn <= 0 {
+                return true.into();
+            }
+            // Spotify Desktop always uses Electron/Chromium top-level class `Chrome_WidgetWin_1`.
+            // Filtering by class avoids `OpenProcess` on 95%+ of unrelated OS windows.
+            const CHROME_CLS: [u16; 18] = [
+                b'C' as u16, b'h' as u16, b'r' as u16, b'o' as u16, b'm' as u16, b'e' as u16,
+                b'_' as u16, b'W' as u16, b'i' as u16, b'd' as u16, b'g' as u16, b'e' as u16,
+                b't' as u16, b'W' as u16, b'i' as u16, b'n' as u16, b'_' as u16, b'1' as u16,
+            ];
+            if cls[..cn as usize] != CHROME_CLS {
+                return true.into();
+            }
             let mut buf = [0u16; 256];
             let n = GetWindowTextW(h, &mut buf);
             if n <= 0 {
                 return true.into();
             }
             let title = String::from_utf16_lossy(&buf[..n as usize]);
+            if !(title.contains(" - ") || title.starts_with("Spotify")) {
+                return true.into();
+            }
             let mut pid = 0u32;
             GetWindowThreadProcessId(h, Some(&mut pid));
             if let Some(path) = crate::util::process_path(pid) {
-                if path.to_lowercase().ends_with("\\spotify.exe") && (title.contains(" - ") || title.starts_with("Spotify")) {
+                if path.to_lowercase().ends_with("\\spotify.exe") {
                     out.0 = Some((h.0 as isize, path, title));
                     return false.into();
                 }
@@ -292,6 +326,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut song = (String::new(), String::new(), None);
         let mut last: Option<Track> = None;
         let mut spotify_last: Option<(isize, String, String, String)> = None;
+        let mut spotify_hwnd: Option<(isize, String)> = None;
+        let mut last_sp_scan = Instant::now() - Duration::from_secs(10);
         let mut cmd = Cmd::Sessions;
         let mut transports = Vec::new();
         let mut players = Vec::new();
@@ -373,7 +409,29 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
             }
             let smtc_now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
             let smtc_playing = smtc_now.as_ref().is_some_and(|t| t.playing);
-            let sp_win = (!smtc_playing).then(spotify_window).flatten();
+            let sp_win = if !smtc_playing {
+                if spotify_hwnd.is_some() {
+                    let found = spotify_window(spotify_hwnd.as_ref());
+                    if let Some((h, ref exe, _)) = found {
+                        spotify_hwnd = Some((h, exe.clone()));
+                    } else {
+                        spotify_hwnd = None;
+                        last_sp_scan = Instant::now();
+                    }
+                    found
+                } else if last_sp_scan.elapsed() >= Duration::from_secs(4) {
+                    last_sp_scan = Instant::now();
+                    let found = spotify_window(None);
+                    if let Some((h, ref exe, _)) = found {
+                        spotify_hwnd = Some((h, exe.clone()));
+                    }
+                    found
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             let sp_playing = sp_win.as_ref().is_some_and(|(_, _, t)| t.contains(" - "));
             let using_spotify = if let Some((h, exe, title)) = sp_win {
                 if let Some((artist, track)) = title.split_once(" - ") {
@@ -427,7 +485,8 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 last = now.clone();
                 post(now);
             }
-            cmd = match rx.recv_timeout(Duration::from_millis(900)) {
+            let wait_ms = if spotify_hwnd.is_some() { 1500 } else { 3000 };
+            cmd = match rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 Ok(c) => c,
                 Err(RecvTimeoutError::Timeout) => Cmd::Changed,
                 Err(RecvTimeoutError::Disconnected) => break,

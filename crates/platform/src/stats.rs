@@ -151,7 +151,11 @@ pub struct Sampler {
     net: Option<(u64, u64, Instant)>,
     /// Idle time and clock of each drive, by its number.
     drives: std::collections::HashMap<u32, (i64, i64)>,
+    drive_nums: std::collections::HashMap<char, Option<u32>>,
+    cached_disks: Vec<Disk>,
+    disks_at: Option<Instant>,
     per_process: std::collections::HashMap<u32, u64>,
+    exe_cache: std::collections::HashMap<u32, String>,
     process_total: u64,
     gpu_probed: bool,
     nvml: Option<Nvml>,
@@ -187,7 +191,12 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        let mut disks = disks();
+        if self.disks_at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30)) {
+            self.cached_disks = disks();
+            self.disks_at = Some(now);
+            self.drive_nums.clear();
+        }
+        let mut disks = self.cached_disks.clone();
         self.activity(&mut disks);
         if !self.gpu_probed {
             self.gpu_probed = true;
@@ -201,7 +210,7 @@ impl Sampler {
     fn activity(&mut self, disks: &mut [Disk]) {
         let mut seen = std::collections::HashMap::new();
         for d in disks {
-            let Some(n) = drive(d.letter) else { continue };
+            let Some(n) = *self.drive_nums.entry(d.letter).or_insert_with(|| drive(d.letter)) else { continue };
             let Some(now) = seen.get(&n).copied().or_else(|| drive_times(n)) else { continue };
             seen.insert(n, now);
             d.busy = self.drives.get(&n).map_or(0.0, |was| busy(*was, now));
@@ -226,8 +235,18 @@ impl Sampler {
                     let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
                     let (mut a, mut b, mut k, mut u) = Default::default();
                     let _ = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
-                    let (mut buf, mut len) = ([0u16; 1024], 1024u32);
-                    let exe = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).map(|_| String::from_utf16_lossy(&buf[..len as usize])).unwrap_or_default();
+                    let exe = if let Some(cached) = self.exe_cache.get(&pid) {
+                        cached.clone()
+                    } else {
+                        let (mut buf, mut len) = ([0u16; 1024], 1024u32);
+                        let found = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+                            .map(|_| String::from_utf16_lossy(&buf[..len as usize]))
+                            .unwrap_or_default();
+                        if !found.is_empty() {
+                            self.exe_cache.insert(pid, found.clone());
+                        }
+                        found
+                    };
                     let _ = CloseHandle(p);
                     let used = ft(k) + ft(u);
                     let cpu = self.per_process.get(&pid).map_or(0.0, |old| used.saturating_sub(*old) as f32 / dt as f32);
@@ -247,6 +266,7 @@ impl Sampler {
             let _ = CloseHandle(s);
         }
         self.per_process = seen;
+        self.exe_cache.retain(|pid, _| self.per_process.contains_key(pid));
         self.process_total = total;
         if by_memory {
             out.sort_by_key(|p| std::cmp::Reverse(p.memory));

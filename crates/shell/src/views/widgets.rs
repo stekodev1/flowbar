@@ -46,11 +46,20 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
 }
 
 fn title(ui: &mut Ui, a: &mut Rect, s: &str, right: &str) {
-    let mut h = a.cut_top(24.0);
+    let c = ui.c;
+    let mut h = a.cut_top(26.0);
     a.cut_top(6.0);
-    let w = ui.p.measure(right, 12.5, 400) + 4.0;
-    ui.right(right, h.cut_right(w), 12.5, 400, ui.c.dim);
-    ui.text(s, h, 15.0, 600, ui.c.text);
+    if !right.is_empty() {
+        let bw = (ui.p.measure(right, 11.5, 600) + 16.0).min(h.w * 0.62);
+        let badge = h.cut_right(bw).inset(0.0, 2.0);
+        ui.p.fill(badge, 7.0, c.well);
+        ui.p.stroke(badge, 7.0, 1.0, c.line);
+        ui.center(right, badge.inset(6.0, 0.0), 11.5, 600, c.dim);
+        h.cut_right(8.0);
+    }
+    ui.p.fill(rect(h.x, h.cy() - 4.0, 3.0, 12.0), 1.5, c.accent);
+    h.cut_left(9.0);
+    ui.text(s, h, 14.5, 600, c.text);
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
@@ -205,14 +214,23 @@ fn share(v: f32) -> String {
 }
 fn top(ui: &mut Ui, mut a: Rect, memory: bool) {
     let (st, c) = (ui.st, ui.c);
-    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(28.0), 12.5, 600, c.dim);
-    a.cut_top(6.0);
+    ui.text(if memory { tr("Takes the most memory") } else { tr("Works the hardest") }, a.cut_top(26.0), 11.5, 600, c.faint);
+    a.cut_top(4.0);
+    let peak = if memory {
+        st.top.iter().take(TOP).map(|p| p.memory).max().unwrap_or(1).max(1) as f32
+    } else {
+        st.top.iter().take(TOP).map(|p| p.cpu).fold(0.05f32, f32::max)
+    };
     for p in st.top.iter().take(TOP) {
-        let mut r = a.cut_top(38.0);
-        ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(26.0).center(24.0, 24.0));
-        r.cut_left(10.0);
-        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(74.0), 12.5, 600, c.text);
-        ui.text(&st.app_name(&p.exe), r, 13.0, 400, c.text);
+        let row = a.cut_top(38.0).inset(0.0, 2.0);
+        let frac = if memory { p.memory as f32 / peak } else { p.cpu / peak }.clamp(0.04, 1.0);
+        ui.p.fill(row, 8.0, c.well);
+        ui.p.fill(rect(row.x, row.y, (row.w * frac).max(8.0), row.h), 8.0, c.accent.alpha(0.11));
+        let mut r = row.inset(8.0, 0.0);
+        ui.picture(&IconRef::App(p.exe.clone()), r.cut_left(24.0).center(20.0, 20.0));
+        r.cut_left(9.0);
+        ui.right(&if memory { bytes(p.memory) } else { share(p.cpu) }, r.cut_right(68.0), 12.0, 600, c.text);
+        ui.text(&st.app_name(&p.exe), r, 12.5, 400, c.text);
     }
 }
 

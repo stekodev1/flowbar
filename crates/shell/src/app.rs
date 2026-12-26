@@ -332,6 +332,8 @@ impl App {
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
+        // Release temporary startup allocations once icons and app index settle.
+        a.after(Tick::Trim, 4_500);
         a.arrived();
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
@@ -660,6 +662,7 @@ impl App {
                     self.gfx.trim();
                     util::give_back();
                 }
+                self.after(Tick::Trim, 120_000);
             }
             Tick::TrayClick => self.tray_click = None,
             Tick::TrayMenu => self.tray_foreground(true),

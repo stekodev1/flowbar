@@ -318,7 +318,7 @@ impl Default for Look {
             theme: Theme::Dark,
             glass: Glass::Wallpaper,
             tint: 0.62,
-            accent: String::new(),
+            accent: "#6ea8fe".into(),
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,

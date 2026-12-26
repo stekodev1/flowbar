@@ -151,24 +151,25 @@ impl Palette {
         let strength = strength.clamp(0.3, 0.95);
         let on_accent = if accent.contrast(rgb(0x101014)) >= accent.contrast(Color::WHITE) { rgb(0x101014) } else { Color::WHITE };
         if dark {
-            let base = Color::from_hsl(h, 0.16, 0.075);
-            let deep = Color::from_hsl(h, 0.20, 0.055);
+            // Flowbar signature matte obsidian-graphite surfaces (clean, low-saturation dark slate).
+            let base = Color::from_hsl(h, 0.09, 0.068);
+            let deep = Color::from_hsl(h, 0.11, 0.048);
             Self {
                 dark,
-                text: rgb(0xf6f6f8),
-                dim: Color::WHITE.alpha(0.66),
-                faint: Color::WHITE.alpha(0.42),
-                card: Color::WHITE.alpha(0.065),
-                track: Color::WHITE.alpha(0.12),
-                well: Color::WHITE.alpha(0.065),
-                raised: Color::WHITE.alpha(0.17),
-                glow: Color::WHITE.alpha(0.065),
-                line: Color::WHITE.alpha(0.09),
+                text: rgb(0xf4f6fa),
+                dim: Color::WHITE.alpha(0.64),
+                faint: Color::WHITE.alpha(0.40),
+                card: Color::WHITE.alpha(0.052),
+                track: Color::WHITE.alpha(0.11),
+                well: Color::WHITE.alpha(0.055),
+                raised: Color::WHITE.alpha(0.15),
+                glow: Color::WHITE.alpha(0.06),
+                line: Color::WHITE.alpha(0.095),
                 accent,
                 on_accent,
-                tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
-                solid: Color::from_hsl(h, 0.10, 0.09),
-                rim: Color::WHITE.alpha(0.16),
+                tint: (base.alpha(strength), deep.alpha((strength + 0.09).min(0.97))),
+                solid: Color::from_hsl(h, 0.07, 0.082),
+                rim: Color::WHITE.alpha(0.13),
                 good: rgb(0x4ade80),
                 warn: rgb(0xfbbf24),
                 bad: rgb(0xf87171),
