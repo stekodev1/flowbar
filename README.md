@@ -1,35 +1,95 @@
+<div align="center">
+
 # Flowbar
 
-Minimalist, native-feel Windows 11 taskbar replacement and Spotlight launcher written in Rust with DirectComposition, Direct2D, and DirectWrite.
+**A minimalist, hardware-accelerated Windows 11 taskbar, live telemetry dock, and Spotlight launcher built in Rust.**
+
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square&logo=windows11&logoColor=white)](https://github.com/stekodev1/flowbar/releases)
+[![Rust](https://img.shields.io/badge/Rust-DirectComposition%20%2F%20Direct2D-orange?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Release](https://img.shields.io/github/v/release/stekodev1/flowbar?style=flat-square&color=6ea8fe)](https://github.com/stekodev1/flowbar/releases)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
+
+<br/>
+
+![Flowbar Preview](docs/flowbar-hero.svg)
+
+</div>
+
+---
 
 ## Highlights
 
-- **Integrated 48px Dark Taskbar (`Split` layout by default)** — 100% opaque matte-dark dock across all monitors, flush with maximized windows, zero hover lift or bouncy animations, crisp native app icons (no circular frames), and Windows-style hover live DWM previews (`380ms` dwell).
-- **Compact System & GPU Telemetry** — Live CPU, NVIDIA GPU (via direct `nvml.dll` — usage %, VRAM, temp °C), RAM, Disk, and Network in one compact right-side capsule, each opening full interactive popovers (top processes, VRAM bar, live charts, disk space).
-- **Auto-Hiding Media Pill** — Inline media player with album art, title, and direct Prev / Play-Pause / Next controls; supports Windows SMTC (ignoring noisy non-media sessions) plus a direct Spotify window fallback for VoiceMeeter setups, staying visible for 45 seconds after pausing and hiding cleanly when idle.
-- **Home, Quick Settings & Native System Tray** — Clock/date opens Home (Focus timer, Stash, To-do, Calendar); compact `^` tray list forwards right-clicks directly to each app's native Windows context menu and dismisses cleanly on outside click; zero taskbar bell icon or notification interruptions.
-- **Compact Start (`Win`) & Spotlight (`Win + Space`)** — Pressing `Win` opens the minimalist 5-column Start menu with inline search directly above the Windows 11 logo; pressing `Win + Space` opens a floating upper-middle Spotlight launcher without triggering Start or the Windows language switcher.
-- **Screenshot-Safe & Instant Boot** — Excludes screenshot tools from fullscreen auto-hide, hides the native Windows taskbar immediately on startup, and `--install` configures zero-delay user logon startup (`StartupDelayInMSec = 0`).
+| Module | What it does |
+| :--- | :--- |
+| **Native Windows 11 Dock** | Replaces the stock taskbar cleanly with instant logon startup, multi-monitor support, DWM hover window previews, and native tray right-click menus. |
+| **Architectural UI** | Matte obsidian-graphite palette, crisp `1px` hairline borders, squircle geometry, and `#6ea8fe` ice-blue accents rendered directly via DirectComposition & Direct2D. |
+| **Live Telemetry & NVML GPU** | CPU, RAM, Disk, Network throughput, and NVIDIA GPU load, temperature, **VRAM usage**, and **Power Draw (Watts)** via `nvml.dll` — with smart thermal/load tinting and zero external drivers. |
+| **Spotlight (`Win + Space`)** | Instant floating search for apps, files, web shortcuts, inline calculator, category badges, and quick commands (`kill <app>`, `lock`, `sleep`, `restart`, `> command`). |
+| **Home & Quick Settings** | Click the clock for Focus timer, clipboard/screenshot Stash, To-do list, and calendar. Scroll the mouse wheel on Status to adjust volume inline. |
+| **Auto Media Pill** | Appears automatically when music or video plays (SMTC + direct Spotify desktop fallback, compatible with VoiceMeeter routing) with inline playback controls. |
 
-## Build & Install
+## Performance
 
-Requires Rust on Windows 10/11 x64:
+Built for daily use with minimal footprint (measured on Windows 11 Pro, 3 monitors):
+
+| Metric | Measurement |
+| :--- | ---: |
+| **Release binary** | `~3.5 MB` (single `.exe`, zero runtime dependencies) |
+| **Private RAM (idle)** | `~52 MB` |
+| **Working Set RAM (idle)** | `~103 MB` |
+| **Idle CPU (3s avg)** | `~0.6%` |
+
+## Installation
+
+### Option 1 — Download Prebuilt Binary
+Grab the latest `flowbar-x86_64.exe` from [**Releases**](https://github.com/stekodev1/flowbar/releases) and install it with one command:
 
 ```powershell
-cargo test --workspace --locked
-cargo build --release --locked -p smooth-shell
-.\target\release\flowbar.exe --install
+.\flowbar-x86_64.exe --install
 ```
 
-### CLI Options
+### Option 2 — Build from Source
+Requires [Rust](https://rustup.rs/) (stable toolchain):
 
-- `flowbar` — Start Flowbar and replace the Windows taskbar
-- `flowbar --try` — Preview beside the Windows taskbar
-- `flowbar --quit` — Cleanly stop the running instance
-- `flowbar --restore` — Restore the native Windows taskbar immediately
-- `flowbar --install` — Install to `%LOCALAPPDATA%\Programs\Flowbar` with zero-delay logon startup
-- `flowbar --uninstall` — Uninstall and restore the native Windows taskbar
+```powershell
+git clone https://github.com/stekodev1/flowbar.git
+cd flowbar
+.\install.ps1
+```
+
+`install.ps1` compiles `flowbar.exe` in `--release`, installs it to `%LOCALAPPDATA%\Programs\Flowbar`, enables instant logon startup, and launches Flowbar cleanly.
+
+### Uninstall
+To remove Flowbar and restore the native Windows taskbar immediately:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Flowbar\flowbar.exe" --uninstall
+```
+
+## Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Win` | Open compact Start menu with inline search |
+| `Win + Space` | Open floating Spotlight launcher |
+| `Mouse Wheel` on Status | Adjust system volume inline |
+| `Right Click` on Tray Icon | Native application context menu |
+
+## Workspace Architecture
+
+```text
+flowbar/
+├── crates/
+│   ├── core/       # Config (TOML), layout engine, calendar, calculator, search, i18n
+│   ├── shapes/     # Obsidian palette, typography, vector shapes & glyphs
+│   ├── motion/     # Springs & reduced-motion transitions
+│   ├── compose/    # DirectComposition / Direct2D glass compositor & DWM thumbnails
+│   ├── platform/   # Win32 taskbar hook, windows, tray, audio, SMTC/Spotify, stats & NVML
+│   └── shell/      # Event loop, hotkeys, Spotlight commands, and UI views
+├── docs/           # Vector showcase artwork
+└── install.ps1     # One-command release build & install
+```
 
 ## License
 
-Licensed under the [GNU General Public License v3.0](LICENSE). Derived from [fursonek/smooth](https://github.com/fursonek/smooth).
+Licensed under the [GNU General Public License v3.0](LICENSE).

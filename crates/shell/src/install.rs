@@ -1,10 +1,10 @@
 //! Everything written outside the data folder: starting with Windows, the installed copy, and
 //! the connection to Claude Code. All of it belongs to the current user and can be undone.
 use crate::win::{call, Call};
-use smooth_core::i18n::tr;
-use smooth_core::store::write_atomic;
-use smooth_core::APP;
-use smooth_platform::{apps, taskbar, util};
+use flowbar_core::i18n::tr;
+use flowbar_core::store::write_atomic;
+use flowbar_core::APP;
+use flowbar_platform::{apps, taskbar, util};
 use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -135,7 +135,7 @@ pub fn uninstall() -> Done {
     }
     util::reg_delete_tree(HKEY_CURRENT_USER, REMOVE);
     // A folder chosen by a variable may hold more than our files.
-    let ours = std::env::var_os("SMOOTH_HOME").is_none() && util::data_dir().exists();
+    let ours = std::env::var_os("FLOWBAR_HOME").is_none() && util::data_dir().exists();
     if ours && ask(tr("Delete your settings, notes and lists too?"), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES {
         let _ = std::fs::remove_dir_all(util::data_dir());
     }
@@ -153,11 +153,11 @@ pub fn uninstall() -> Done {
 }
 
 pub fn failed(e: &Error) {
-    if std::env::var_os("SMOOTH_TEST").is_some() {
+    if std::env::var_os("FLOWBAR_TEST").is_some() {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("Flowbar"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -253,7 +253,7 @@ fn git_bash() -> Option<PathBuf> {
 pub fn claude_line() {
     let mut json = String::new();
     let _ = std::io::stdin().read_to_string(&mut json);
-    let plan = smooth_core::usage::claude(&json, util::now());
+    let plan = flowbar_core::usage::claude(&json, util::now());
     if plan.is_some() {
         let _ = write_atomic(&crate::jobs::claude_file(), json.as_bytes());
     }
@@ -271,8 +271,8 @@ pub fn claude_line() {
         }
     }
     let v: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
-    let ai = smooth_core::config::Config::load(&crate::app::file("config.toml")).ai;
-    let left = if ai.count == smooth_core::config::Count::Left { " left" } else { "" };
+    let ai = flowbar_core::config::Config::load(&crate::app::file("config.toml")).ai;
+    let left = if ai.count == flowbar_core::config::Count::Left { " left" } else { "" };
     let mut out = v.pointer("/model/display_name").and_then(|m| m.as_str()).unwrap_or("Claude").to_string();
     for w in plan.iter().flat_map(|p| &p.windows) {
         out += &format!(" · {} {:.0}%{left}", if w.length < 86400 { "5h" } else { "7d" }, ai.shown(w.used / 100.0) * 100.0);

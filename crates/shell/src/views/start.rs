@@ -1,9 +1,9 @@
 //! Start and search are one panel: typing turns the first into the second.
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::config::BarLayout;
-use smooth_core::i18n::tr;
-use smooth_core::{rect, Rect};
+use flowbar_core::config::BarLayout;
+use flowbar_core::i18n::tr;
+use flowbar_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
 const PAD_S: f32 = 14.0;
@@ -45,7 +45,7 @@ pub fn pinned(st: &State) -> Vec<String> {
     }
 }
 /// The apps listed below the pins.
-fn listed(st: &State) -> &[smooth_platform::apps::App] {
+fn listed(st: &State) -> &[flowbar_platform::apps::App] {
     if st.cfg.search.all_apps {
         &st.apps
     } else {
@@ -282,15 +282,17 @@ pub fn draw_spotlight(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let full_w = ui.p.area().w;
     let mut a = ui.p.area();
+    ui.p.stroke(a.inset(0.5, 0.5), 14.0, 1.0, c.accent.alpha(0.32));
     let bar = a.cut_top(SPOT_BAR);
-    let s = ui.spot(bar, tr("Search apps, files and the web"), 18.0, Act::Field(Field::Search));
+    let s = ui.spot(bar, tr("Search apps, files and the web"), 14.0, Act::Field(Field::Search));
     s.role = Role::Field;
     s.glow = None;
     let mut inner = bar.inset(18.0, 0.0);
-    ui.p.icon(g::SEARCH, inner.cut_left(22.0), 18.0, c.dim);
+    let active = searching(st);
+    ui.p.icon(g::SEARCH, inner.cut_left(22.0), 18.0, if active { c.accent } else { c.dim });
     inner.cut_left(10.0);
     ui.edit(inner, Field::Search, tr("Search apps, files and the web"), 17.0);
-    if !searching(st) {
+    if !active {
         return;
     }
     ui.p.fill(a.cut_top(1.0).inset(14.0, 0.0), 0.0, c.line);
@@ -314,11 +316,12 @@ pub fn draw_spotlight(ui: &mut Ui) {
     for (i, h) in st.results.iter().take(ROWS).enumerate() {
         let r = list.cut_top(SPOT_ROW);
         let q = r.inset(0.0, 2.0);
-        if i == st.selected {
-            ui.out.ring = Some((q, 12.0));
+        let selected = i == st.selected;
+        if selected {
+            ui.out.ring = Some((q, 10.0));
         }
-        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 12.0, Act::Result(i));
-        s.role = Role::Radio(i == st.selected);
+        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 10.0, Act::Result(i));
+        s.role = Role::Radio(selected);
         s.alt = match (&h.act, &h.icon) {
             (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
             (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
@@ -327,8 +330,11 @@ pub fn draw_spotlight(ui: &mut Ui) {
         let mut r = q.inset(10.0, 0.0);
         ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
         r.cut_left(12.0);
-        let kw = ui.p.measure(h.kind, 11.5, 400) + 4.0;
-        ui.right(h.kind, r.cut_right(kw), 11.5, 400, c.faint);
+        let kw = ui.p.measure(h.kind, 11.0, 600) + 14.0;
+        let badge = r.cut_right(kw).center(kw, 21.0);
+        ui.p.fill(badge, 6.0, if selected { c.accent.alpha(0.16) } else { c.well });
+        ui.p.stroke(badge, 6.0, 1.0, if selected { c.accent.alpha(0.35) } else { c.line });
+        ui.center(h.kind, badge, 11.0, 600, if selected { c.accent } else { c.dim });
         r.cut_right(10.0);
         if h.sub.is_empty() {
             ui.text(&h.title, r, 14.0, 600, c.text);

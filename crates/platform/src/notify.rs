@@ -1,7 +1,7 @@
 //! Notifications that other apps show.
 use crate::sqlite::Db;
 use crate::Post;
-use smooth_core::toast::{face, lines, link, Face};
+use flowbar_core::toast::{face, lines, link, Face};
 use std::collections::HashSet;
 use std::ffi::CStr;
 use std::path::Path;

@@ -1,9 +1,9 @@
 //! What typing in Start finds.
 use crate::state::*;
 use crate::ui::g;
-use smooth_core::i18n::tr;
-use smooth_core::removal::Remove;
-use smooth_core::{calc, quickadd, search};
+use flowbar_core::i18n::tr;
+use flowbar_core::removal::Remove;
+use flowbar_core::{calc, quickadd, search};
 
 /// Pages of Windows settings people look for, with words they might type.
 const PAGES: &[(&str, &str, char)] = &[
@@ -87,7 +87,7 @@ pub fn pins_changed(st: &mut State) {
         h.more = more.unwrap_or(std::mem::take(&mut h.more));
     }
 }
-pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
+pub fn file_hit(f: &flowbar_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
@@ -108,17 +108,37 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     let words: Vec<&str> = q.split_whitespace().collect();
     if words.len() > 1 && ["timer", "minutnik"].contains(&words[0].to_lowercase().as_str()) {
         if let Some(s) = quickadd::duration(&words[1..].join(" ")) {
-            v.push(hit(&format!("{} {}", tr("Timer"), smooth_core::date::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
+            v.push(hit(&format!("{} {}", tr("Timer"), flowbar_core::date::exact(s)), "", IconRef::Glyph(g::TIMER), tr("Command"), Act::Timer(s), 990));
         }
     }
-    if let Some((name, url)) = search::shortcut(q) {
-        v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
+    let cmd_only = q.starts_with('>');
+    let cmd_q = q.trim_start_matches('>').trim();
+    if words.len() >= 1 && ["kill", "cerrar"].contains(&words[0].to_lowercase().trim_start_matches('>')) {
+        let target = words[1..].join(" ");
+        let mut seen = std::collections::HashSet::new();
+        for w in &st.wins {
+            let Some(id) = st.owner.get(&w.hwnd) else { continue };
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let name = st.app_name(id);
+            let score = if target.is_empty() { Some(970) } else { search::score(&target, &name).map(|s| 960 + s / 4) };
+            if let Some(sc) = score {
+                let key = st.cfg.bar.icons.get(id).cloned().unwrap_or_else(|| id.clone());
+                v.push(hit(&format!("{}: {}", tr("End task"), name), tr("End task"), IconRef::App(key), tr("Command"), Act::EndTask(id.clone()), sc));
+            }
+        }
     }
-    for a in &st.apps {
-        if let Some(s) = search::score(q, &a.name) {
-            // Something already open or pinned is more likely to be meant.
-            let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
-            v.push(app_hit(st, &a.id, s + known));
+    if !cmd_only {
+        if let Some((name, url)) = search::shortcut(q) {
+            v.push(hit(&format!("{}: {}", name, words[1..].join(" ")), "", IconRef::Glyph(g::GLOBE), tr("Web"), Act::Url(url), 950));
+        }
+        for a in &st.apps {
+            if let Some(s) = search::score(q, &a.name) {
+                // Something already open or pinned is more likely to be meant.
+                let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
+                v.push(app_hit(st, &a.id, s + known));
+            }
         }
     }
     let commands: [(&'static str, char, Act); 13] = [
@@ -140,8 +160,13 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         if name == "Weather" && st.weather.is_none() {
             continue;
         }
-        if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
-            v.push(hit(tr(name), smooth_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s - 30));
+        let score = if cmd_only && cmd_q.is_empty() {
+            Some(900)
+        } else {
+            search::score(cmd_q, tr(name)).max(search::score(cmd_q, name)).map(|s| if cmd_only { s + 120 } else { s - 30 })
+        };
+        if let Some(s) = score {
+            v.push(hit(tr(name), flowbar_core::APP, IconRef::Glyph(glyph), tr("Command"), act, s));
         }
     }
     for (name, url, glyph) in PAGES {
@@ -182,9 +207,9 @@ pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
 mod tests {
     use super::*;
     fn state() -> State {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = flowbar_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
         let mut st = State::new(Default::default(), look);
-        st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
+        st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| flowbar_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
     }
     #[test]
@@ -242,7 +267,7 @@ mod tests {
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
         all.retain(|t| !t.contains("\").skip"));
         assert!(all.len() > 300);
-        let missing: Vec<_> = all.iter().filter(|t| !smooth_core::i18n::known(t)).collect();
+        let missing: Vec<_> = all.iter().filter(|t| !flowbar_core::i18n::known(t)).collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
     #[test]
@@ -253,7 +278,7 @@ mod tests {
     fn refresh_drops_uninstalled_apps_and_keeps_files() {
         let mut st = state();
         let mut prev = results(&st, "notep");
-        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }));
+        prev.push(file_hit(&flowbar_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }));
         st.apps.retain(|a| a.id != "notepad");
         let after = refresh(&st, "notep", &prev);
         assert!(!after.iter().any(|h| matches!(&h.act, Act::Launch(id) if id == "notepad")));

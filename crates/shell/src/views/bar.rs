@@ -1,15 +1,15 @@
 //! The bar: the islands and the pill at rest.
 use crate::state::*;
 use crate::ui::*;
-use smooth_compose::painter::Shared;
-use smooth_compose::Align;
-use smooth_core::agents::Phase;
-use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Ai, BarLayout, Count, Detail, DiskShows, Island};
-use smooth_core::date::{countdown, minutes, span, Date};
-use smooth_core::feeds::Sky;
-use smooth_core::i18n::{plural, tr, weekday_short};
-use smooth_core::{rect, Rect};
+use flowbar_compose::painter::Shared;
+use flowbar_compose::Align;
+use flowbar_core::agents::Phase;
+use flowbar_core::color::{Color, Palette};
+use flowbar_core::config::{Ai, BarLayout, Count, Detail, DiskShows, Island};
+use flowbar_core::date::{countdown, minutes, span, Date};
+use flowbar_core::feeds::Sky;
+use flowbar_core::i18n::{plural, tr, weekday_short};
+use flowbar_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
 pub const H_SPLIT: f32 = 36.0;
@@ -170,9 +170,9 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
 }
 
 /// The AI accounts on the bar, each with the limit that stands for it.
-fn on_bar(st: &State) -> impl Iterator<Item = (&smooth_core::usage::Plan, smooth_core::usage::Window)> {
-    let seats = smooth_core::usage::seats(&st.cfg.ai, &st.accounts);
-    st.accounts.iter().zip(seats).filter(|x| x.1 == smooth_core::config::Seat::Bar).filter_map(|(p, _)| Some((p, p.main(st.cfg.ai.number, utc(st))?)))
+fn on_bar(st: &State) -> impl Iterator<Item = (&flowbar_core::usage::Plan, flowbar_core::usage::Window)> {
+    let seats = flowbar_core::usage::seats(&st.cfg.ai, &st.accounts);
+    st.accounts.iter().zip(seats).filter(|x| x.1 == flowbar_core::config::Seat::Bar).filter_map(|(p, _)| Some((p, p.main(st.cfg.ai.number, utc(st))?)))
 }
 
 pub fn percent(v: f32) -> String {
@@ -228,7 +228,7 @@ pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
     }
 }
 pub fn degrees(st: &State, t: f32) -> String {
-    let t = if st.cfg.weather.units == smooth_core::config::Units::Fahrenheit { t * 1.8 + 32.0 } else { t };
+    let t = if st.cfg.weather.units == flowbar_core::config::Units::Fahrenheit { t * 1.8 + 32.0 } else { t };
     format!("{}°", t.round() as i32)
 }
 pub fn net_glyph(st: &State) -> char {
@@ -251,7 +251,7 @@ pub fn volume_glyph(st: &State) -> char {
         _ => g::VOLUME[3],
     }
 }
-pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
+pub fn battery_glyph(b: &flowbar_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
     if b.plugged {
         g::CHARGING[i.min(10)]
@@ -338,7 +338,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
                 f.icon(net_glyph(st), 14.0, if st.net.online { c.text } else { c.dim });
                 f.gap(6.0);
-                f.icon(volume_glyph(st), 14.0, if st.sound.muted { c.dim } else { c.text });
+                let show_vol = st.volume_until.is_some_and(|t| t > std::time::Instant::now());
+                f.icon(volume_glyph(st), 14.0, if st.sound.muted { c.dim } else if show_vol { c.accent } else { c.text });
+                if show_vol {
+                    f.gap(4.0);
+                    f.sized(&percent(st.sound.volume), "100%", 11.5, 600, c.accent);
+                }
                 if let Some(b) = &st.battery {
                     f.gap(6.0);
                     f.icon(battery_glyph(b), 16.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
@@ -346,7 +351,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&format!("{}%", b.percent), "88%", 12.0, 400, c.dim);
                 }
             });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+            let now = flowbar_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             if split {
                 let m = minutes(st.now);
                 let time = if st.h24() { format!("{:02}:{:02}", m / 60, m % 60) } else { st.clock(m) };
@@ -506,7 +511,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
 
 /// Seconds since 1970 in UTC; the state keeps local time.
 pub fn utc(_: &State) -> i64 {
-    smooth_platform::util::now()
+    flowbar_platform::util::now()
 }
 pub fn level_color(c: &Palette, level: u8) -> Color {
     match level {
@@ -689,10 +694,20 @@ fn gpu_icon(f: &mut Flow, col: Color) {
 pub fn temp_color(c: &Palette, t: u32) -> Color {
     if t >= 85 {
         c.bad
-    } else if t >= 75 {
+    } else if t >= 72 {
         c.warn
     } else {
         c.dim
+    }
+}
+
+fn thermal_tint(c: &Palette, load: f32, warn_at: f32, bad_at: f32) -> Option<Color> {
+    if load >= bad_at {
+        Some(c.bad)
+    } else if load >= warn_at {
+        Some(c.warn)
+    } else {
+        None
     }
 }
 
@@ -741,21 +756,23 @@ fn system_compact(f: &mut Flow, st: &State) {
 
     // CPU
     let cpu = s.cpu;
-    let cpu_col = if cpu > 0.8 { load_color(&c, cpu) } else { c.dim };
+    let cpu_hot = thermal_tint(&c, cpu, 0.75, 0.90);
     part(f, Island::Cpu, tr("Processor"), &mut |f| {
-        f.icon(g::CPU, 12.5, cpu_col);
+        f.icon(g::CPU, 12.5, cpu_hot.unwrap_or(c.dim));
         f.gap(3.5);
-        f.sized(&percent(cpu), "88%", 11.5, 600, if cpu > 0.8 { cpu_col } else { c.text });
+        f.sized(&percent(cpu), "88%", 11.5, 600, cpu_hot.unwrap_or(c.text));
     });
     dot(f);
 
     // GPU + temp
     if let Some(gpu) = &s.gpu {
-        let gpu_col = if gpu.load > 0.8 { load_color(&c, gpu.load) } else { c.dim };
+        let gpu_hot = thermal_tint(&c, gpu.load, 0.75, 0.90).or_else(|| {
+            gpu.temp.and_then(|t| if t >= 85 { Some(c.bad) } else if t >= 72 { Some(c.warn) } else { None })
+        });
         part(f, Island::Gpu, tr("Graphics"), &mut |f| {
-            gpu_icon(f, gpu_col);
+            gpu_icon(f, gpu_hot.unwrap_or(c.dim));
             f.gap(4.0);
-            f.sized(&percent(gpu.load), "88%", 11.5, 600, if gpu.load > 0.8 { gpu_col } else { c.text });
+            f.sized(&percent(gpu.load), "88%", 11.5, 600, thermal_tint(&c, gpu.load, 0.75, 0.90).unwrap_or(c.text));
             if let Some(t) = gpu.temp {
                 f.gap(3.5);
                 f.sized(&format!("{t}°"), "88°", 11.0, 500, temp_color(&c, t));
@@ -766,11 +783,11 @@ fn system_compact(f: &mut Flow, st: &State) {
 
     // RAM
     let ram = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
-    let ram_col = if ram > 0.8 { load_color(&c, ram) } else { c.dim };
+    let ram_hot = thermal_tint(&c, ram, 0.80, 0.92);
     part(f, Island::Memory, tr("Memory"), &mut |f| {
-        f.icon(g::MEMORY, 12.5, ram_col);
+        f.icon(g::MEMORY, 12.5, ram_hot.unwrap_or(c.dim));
         f.gap(3.5);
-        f.sized(&percent(ram), "88%", 11.5, 600, if ram > 0.8 { ram_col } else { c.text });
+        f.sized(&percent(ram), "88%", 11.5, 600, ram_hot.unwrap_or(c.text));
     });
     dot(f);
 
@@ -863,7 +880,7 @@ fn pill(f: &mut Flow, st: &State) {
         Pill::Media => {
             let Some(t) = &st.track else { return };
             if split && compact {
-                use smooth_platform::media::Cmd;
+                use flowbar_platform::media::Cmd;
                 let info_start = f.x;
                 f.gap(6.0);
                 let art = 22.0;
@@ -983,10 +1000,10 @@ fn pill(f: &mut Flow, st: &State) {
         Pill::Toast => {
             let Some(Toast { note: n, .. }) = &st.toast else { return };
             f.gap(if compact { 12.0 } else { 16.0 });
-            f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+            f.add(32.0, |ui, r| match flowbar_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(32.0, 32.0)),
                 Some(picked) => ui.p.fill(r.center(28.0, 28.0), 9.0, picked),
-                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(24.0, 24.0)),
+                None if n.app == flowbar_core::APP => super::welcome::mark(ui, r.center(24.0, 24.0)),
                 None => ui.p.icon(g::BELL, r, 19.0, c.dim),
             });
             f.gap(if compact { 10.0 } else { 13.0 });

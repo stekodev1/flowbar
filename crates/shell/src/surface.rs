@@ -3,14 +3,14 @@
 use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
-use smooth_compose::glass::{fade, go, scale, zoom};
-use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
-use smooth_compose::play;
-use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
-use smooth_core::color::Color;
-use smooth_core::config::Edge;
-use smooth_core::{rect, Rect};
-use smooth_motion::{Motion, Spring};
+use flowbar_compose::glass::{fade, go, scale, zoom};
+use flowbar_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+use flowbar_compose::play;
+use flowbar_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
+use flowbar_core::color::Color;
+use flowbar_core::config::Edge;
+use flowbar_core::{rect, Rect};
+use flowbar_motion::{Motion, Spring};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -74,7 +74,7 @@ impl Body {
         let hover = Frame::new(cx.gfx, (a.w, total * k), 0.0, cx.st.pal.glow)?;
         scroller.Children()?.InsertAtTop(&hover.visual)?;
         let thumb = c.CreateSpriteVisual()?;
-        thumb.SetBrush(&c.CreateColorBrushWithColor(smooth_compose::glass::ui_color(cx.st.pal.faint))?)?;
+        thumb.SetBrush(&c.CreateColorBrushWithColor(flowbar_compose::glass::ui_color(cx.st.pal.faint))?)?;
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
@@ -191,7 +191,7 @@ impl Body {
         for (t, v) in [(0.1, 1.0), (0.6, 1.0), (1.0, 0.0)] {
             a.InsertKeyFrame(t, v)?;
         }
-        a.SetDuration(smooth_compose::glass::span(Duration::from_millis(900)))?;
+        a.SetDuration(flowbar_compose::glass::span(Duration::from_millis(900)))?;
         self.thumb.StartAnimation(h!("Opacity"), &a)
     }
     /// Begin where the page before this one had got to.
@@ -489,7 +489,7 @@ impl Page {
                             cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
                         }
                     }
-                    let split = cx.st.cfg.bar.layout == smooth_core::config::BarLayout::Split;
+                    let split = cx.st.cfg.bar.layout == flowbar_core::config::BarLayout::Split;
                     if self.held.as_deref() != Some(&s.key) {
                         let slide = if split { cx.motion.follow().map(|sp| Spring::new(sp.omega, 1.0)) } else { cx.motion.follow() };
                         glide(holder, r.x, r.y, slide.filter(|_| !fresh))?;
@@ -505,7 +505,7 @@ impl Page {
             live.sprite = s.clone();
             self.sprites.insert(s.key.clone(), live);
         }
-        let split = cx.st.cfg.bar.layout == smooth_core::config::BarLayout::Split;
+        let split = cx.st.cfg.bar.layout == flowbar_core::config::BarLayout::Split;
         let out = if split { Duration::from_millis(90) } else { cx.motion.popover() };
         for (_, l) in old {
             let v: Visual = match (&l.pic, &l.dot) {
@@ -573,7 +573,7 @@ impl Page {
         if std::mem::replace(&mut self.turned, on) == on {
             return Ok(());
         }
-        if cx.st.cfg.bar.layout == smooth_core::config::BarLayout::Split {
+        if cx.st.cfg.bar.layout == flowbar_core::config::BarLayout::Split {
             return Ok(());
         }
         match self.sprites.values().find(|l| l.sprite.draw == Drawn::Mark).and_then(|l| l.pic.as_ref()) {

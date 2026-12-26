@@ -22,6 +22,8 @@ pub struct Gpu {
     pub vram_total: u64,
     /// Celsius.
     pub temp: Option<u32>,
+    /// Watts.
+    pub power_w: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -74,6 +76,7 @@ struct Nvml {
     util: unsafe extern "C" fn(*mut c_void, *mut NvmlUtil) -> c_int,
     mem: Option<unsafe extern "C" fn(*mut c_void, *mut NvmlMem) -> c_int>,
     temp: Option<unsafe extern "C" fn(*mut c_void, c_uint, *mut c_uint) -> c_int>,
+    power: Option<unsafe extern "C" fn(*mut c_void, *mut c_uint) -> c_int>,
 }
 unsafe impl Send for Nvml {}
 
@@ -93,6 +96,7 @@ impl Nvml {
             let util = sym!(s!("nvmlDeviceGetUtilizationRates"), unsafe extern "C" fn(*mut c_void, *mut NvmlUtil) -> c_int)?;
             let mem = sym!(s!("nvmlDeviceGetMemoryInfo"), unsafe extern "C" fn(*mut c_void, *mut NvmlMem) -> c_int);
             let temp = sym!(s!("nvmlDeviceGetTemperature"), unsafe extern "C" fn(*mut c_void, c_uint, *mut c_uint) -> c_int);
+            let power = sym!(s!("nvmlDeviceGetPowerUsage"), unsafe extern "C" fn(*mut c_void, *mut c_uint) -> c_int);
             let get_name = sym!(s!("nvmlDeviceGetName"), unsafe extern "C" fn(*mut c_void, *mut c_char, c_uint) -> c_int);
             if init() != 0 {
                 let _ = FreeLibrary(lib);
@@ -115,7 +119,7 @@ impl Nvml {
                     }
                 }
             }
-            Some(Nvml { _lib: lib, dev, name, shutdown, util, mem, temp })
+            Some(Nvml { _lib: lib, dev, name, shutdown, util, mem, temp, power })
         }
     }
     fn sample(&self) -> Gpu {
@@ -132,7 +136,12 @@ impl Nvml {
                 Some(f) if f(self.dev, 0, &mut t) == 0 => Some(t),
                 _ => None,
             };
-            Gpu { name: self.name.clone(), load, vram_used, vram_total, temp }
+            let mut mw = 0u32;
+            let power_w = match self.power {
+                Some(f) if f(self.dev, &mut mw) == 0 => Some((mw + 500) / 1000),
+                _ => None,
+            };
+            Gpu { name: self.name.clone(), load, vram_used, vram_total, temp, power_w }
         }
     }
 }
@@ -149,6 +158,7 @@ impl Drop for Nvml {
 pub struct Sampler {
     cpu: (u64, u64),
     net: Option<(u64, u64, Instant)>,
+    net_if: Option<(u32, Instant)>,
     /// Idle time and clock of each drive, by its number.
     drives: std::collections::HashMap<u32, (i64, i64)>,
     drive_nums: std::collections::HashMap<char, Option<u32>>,
@@ -183,7 +193,7 @@ impl Sampler {
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
         }
-        let (rx, tx) = traffic();
+        let (rx, tx) = self.traffic();
         let now = Instant::now();
         let (mut down, mut up) = (0.0, 0.0);
         if let Some((r0, t0, at)) = self.net {
@@ -276,20 +286,31 @@ impl Sampler {
         out.truncate(n);
         out
     }
-}
 
-fn traffic() -> (u64, u64) {
-    unsafe {
-        // Only the interface that leads to the internet; virtual ones would count twice.
-        let mut i = 0u32;
-        if GetBestInterface(u32::from_le_bytes([1, 1, 1, 1]), &mut i) != 0 {
-            return (0, 0);
+    fn traffic(&mut self) -> (u64, u64) {
+        unsafe {
+            let now = Instant::now();
+            let idx = match self.net_if {
+                Some((i, at)) if now.duration_since(at) < std::time::Duration::from_secs(15) => Some(i),
+                _ => {
+                    let mut i = 0u32;
+                    if GetBestInterface(u32::from_le_bytes([1, 1, 1, 1]), &mut i) == 0 {
+                        self.net_if = Some((i, now));
+                        Some(i)
+                    } else {
+                        self.net_if = None;
+                        None
+                    }
+                }
+            };
+            let Some(i) = idx else { return (0, 0) };
+            let mut row = MIB_IF_ROW2 { InterfaceIndex: i, ..Default::default() };
+            if GetIfEntry2(&mut row).is_err() {
+                self.net_if = None;
+                return (0, 0);
+            }
+            (row.InOctets, row.OutOctets)
         }
-        let mut row = MIB_IF_ROW2 { InterfaceIndex: i, ..Default::default() };
-        if GetIfEntry2(&mut row).is_err() {
-            return (0, 0);
-        }
-        (row.InOctets, row.OutOctets)
     }
 }
 

@@ -1,5 +1,5 @@
 //! Live pictures of other windows, drawn by the window manager on top of everything else in ours.
-use smooth_shapes::{rect, Rect};
+use flowbar_shapes::{rect, Rect};
 use std::ffi::c_void;
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -86,9 +86,9 @@ impl Thumbs {
             }
         }
     }
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self) -> bool {
         if self.shown.is_empty() {
-            return;
+            return false;
         }
         for p in std::mem::take(&mut self.shown) {
             self.drop_pic(p);
@@ -98,6 +98,7 @@ impl Thumbs {
                 let _ = t.dev.Commit();
             }
         }
+        true
     }
     fn drop_pic(&self, p: Pic) {
         unsafe {
