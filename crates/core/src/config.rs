@@ -375,7 +375,7 @@ impl Default for Alerts {
 }
 impl Default for Games {
     fn default() -> Self {
-        Self { step_aside: true, exes: vec![] }
+        Self { step_aside: false, exes: vec![] }
     }
 }
 impl Default for Feeds {

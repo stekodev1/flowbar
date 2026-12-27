@@ -759,6 +759,7 @@ impl Overlay {
     fn wake(&mut self) {
         self.hide_at = None;
         win::visible(self.show, true);
+        win::visible(self.input, true);
         win::raise(self.show);
         win::raise(self.input);
     }
@@ -904,6 +905,9 @@ impl Overlay {
     }
     pub fn raise(&self) {
         if self.side != Side::Gone {
+            if self.hide_at.is_none() {
+                win::visible(self.show, true);
+            }
             win::raise(self.show);
             win::raise(self.input);
         } else if !self.kept_off {
