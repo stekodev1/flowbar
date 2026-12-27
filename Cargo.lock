@@ -10,7 +10,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "flowbar-compose"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flowbar-motion",
  "flowbar-shapes",
@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "flowbar-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flowbar-shapes",
  "serde",
@@ -31,11 +31,11 @@ dependencies = [
 
 [[package]]
 name = "flowbar-motion"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "flowbar-platform"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flowbar-core",
  "windows",
@@ -45,14 +45,14 @@ dependencies = [
 
 [[package]]
 name = "flowbar-shapes"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "flowbar-shell"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "flowbar-compose",
  "flowbar-core",

@@ -1125,10 +1125,19 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
-        flowbar_core::i18n::set_polish(match cfg.general.language {
-            Lang::Auto => sys.polish,
-            Lang::En => false,
-            Lang::Pl => true,
+        flowbar_core::i18n::set_locale(match cfg.general.language {
+            Lang::Auto => {
+                if sys.spanish {
+                    flowbar_core::i18n::Locale::Es
+                } else if sys.polish {
+                    flowbar_core::i18n::Locale::Pl
+                } else {
+                    flowbar_core::i18n::Locale::En
+                }
+            }
+            Lang::Es => flowbar_core::i18n::Locale::Es,
+            Lang::En => flowbar_core::i18n::Locale::En,
+            Lang::Pl => flowbar_core::i18n::Locale::Pl,
         });
         let dark = match cfg.look.theme {
             Theme::Dark => true,

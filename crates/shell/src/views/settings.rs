@@ -1,20 +1,18 @@
-//! Settings. Each page is a list of rows; every change applies at once.
-use super::bar::{limit, utc};
+//! Flowbar Settings. Architectural dark layout with bordered cards and instant live apply.
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use flowbar_core::config::*;
-use flowbar_core::i18n::{plural, tr};
+use flowbar_core::i18n::tr;
 use flowbar_core::release::Version;
-use flowbar_core::usage::seats;
 use flowbar_core::{rect, Rect};
 use std::rc::Rc;
 
-pub const W: f32 = 880.0;
-pub const H: f32 = 620.0;
-const NAV: f32 = 216.0;
-const ROW_PAD: f32 = 16.0;
-const ROW_RADIUS: f32 = 14.0;
+pub const W: f32 = 860.0;
+pub const H: f32 = 600.0;
+const NAV: f32 = 212.0;
+const ROW_PAD: f32 = 15.0;
+const ROW_RADIUS: f32 = 10.0;
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
@@ -36,33 +34,49 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
     let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
-    let mut top = nav.cut_top(46.0);
-    top.cut_left(8.0);
-    mark(ui, top.cut_left(22.0).center(20.0, 20.0));
+
+    // Flowbar brand header card in sidebar
+    let brand = nav.cut_top(46.0);
+    ui.p.fill(brand, 10.0, c.well);
+    ui.p.stroke(brand, 10.0, 1.0, c.line);
+    let mut top = brand.inset(11.0, 0.0);
+    mark(ui, top.cut_left(20.0).center(19.0, 19.0));
     top.cut_left(10.0);
-    ui.text(flowbar_core::APP, top, 15.0, 600, c.text);
-    nav.cut_top(6.0);
+    let ver = format!("v{}", Version::own());
+    let vw = ui.p.measure(&ver, 10.5, 600) + 12.0;
+    let vb = top.cut_right(vw).center(vw, 20.0);
+    ui.p.fill(vb, 6.0, c.accent.alpha(0.14));
+    ui.p.stroke(vb, 6.0, 1.0, c.accent.alpha(0.32));
+    ui.center(&ver, vb, 10.5, 600, c.accent);
+    top.cut_right(6.0);
+    ui.text(flowbar_core::APP, top, 14.5, 600, c.text);
+
+    nav.cut_top(10.0);
     for x in Page::ALL {
-        let r = nav.cut_top(40.0).inset(0.0, 1.5);
+        let r = nav.cut_top(38.0).inset(0.0, 1.5);
         let on = x == p;
         let (gl, name) = page(x);
         if on {
-            ui.out.ring = Some((r, 12.0));
+            ui.p.fill(r, 9.0, c.card);
+            ui.p.stroke(r, 9.0, 1.0, c.line);
+            ui.p.fill(rect(r.x + 1.5, r.cy() - 8.0, 3.0, 16.0), 1.5, c.accent);
         }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
-        let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
-        q.cut_left(11.0);
-        ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
-        if x == Page::About && ui.st.update.newer().is_some() {
-            ui.p.circle(r.right() - 14.0, r.cy(), 3.5, c.accent);
-        }
+        ui.spot(r, name, 9.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
+        let mut q = r.inset(12.0, 0.0);
+        ui.p.icon(gl, q.cut_left(18.0), 14.5, if on { c.accent } else { c.dim });
+        q.cut_left(10.0);
+        ui.text(name, q, 13.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
     }
-    ui.p.fill(rect(a.x, a.y + 16.0, 1.0, a.h - 32.0), 0.0, c.line);
-    let mut a = a.inset(26.0, 16.0);
+
+    ui.p.fill(rect(a.x, a.y + 14.0, 1.0, a.h - 28.0), 0.0, c.line);
+    let mut a = a.inset(24.0, 14.0);
     let mut head = a.cut_top(42.0);
-    ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
-    ui.text(page(p).1, head, 20.0, 600, c.text);
+    ui.icon_button(head.cut_right(32.0).center(30.0, 30.0), g::CLOSE, tr("Close"), Act::Close);
+    ui.p.fill(rect(head.x, head.cy() - 9.0, 3.0, 18.0), 1.5, c.accent);
+    head.cut_left(11.0);
+    ui.text(page(p).1, head, 19.0, 600, c.text);
+    a.cut_top(4.0);
+    ui.p.fill(a.cut_top(1.0), 0.0, c.line);
     a.cut_top(8.0);
     // Measure the page by laying it out without painting.
     let h = {
@@ -89,9 +103,11 @@ type Pick<'x> = (&'x str, bool, Change);
 impl List<'_, '_, '_> {
     fn section(&mut self, s: &str) {
         self.a.cut_top(8.0);
-        let r = self.a.cut_top(28.0);
+        let r = self.a.cut_top(26.0);
         if !self.dry {
-            self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+            let c = self.ui.c;
+            self.ui.p.fill(rect(r.x + 2.0, r.cy() - 4.5, 2.5, 9.0), 1.25, c.accent.alpha(0.75));
+            self.ui.text(s, rect(r.x + 10.0, r.y, r.w - 10.0, r.h), 12.0, 600, c.dim);
         }
     }
     /// Inline controls use the padded content area. A switch uses the entire card.
@@ -99,19 +115,20 @@ impl List<'_, '_, '_> {
         self.card(title, sub, ctl).map(|r| r.inset(ROW_PAD, 0.0))
     }
     fn card(&mut self, title: &str, sub: &str, ctl: f32) -> Option<Rect> {
-        let r = self.a.cut_top(if sub.is_empty() { 50.0 } else { 62.0 }).inset(0.0, 3.0);
+        let r = self.a.cut_top(if sub.is_empty() { 48.0 } else { 60.0 }).inset(0.0, 3.0);
         if self.dry {
             return None;
         }
         let c = self.ui.c;
         self.ui.p.fill(r, ROW_RADIUS, c.card);
+        self.ui.p.stroke(r, ROW_RADIUS, 1.0, c.line);
         let q = r.inset(ROW_PAD, 0.0);
         let w = q.w - ctl - 14.0;
         if sub.is_empty() {
-            self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 400, c.text);
+            self.ui.text(title, rect(q.x, q.y, w, q.h), 13.5, 500, c.text);
         } else {
-            self.ui.text(title, rect(q.x, q.y + 9.0, w, 20.0), 13.5, 400, c.text);
-            self.ui.text(sub, rect(q.x, q.y + 29.0, w, 18.0), 12.0, 400, c.faint);
+            self.ui.text(title, rect(q.x, q.y + 8.0, w, 20.0), 13.5, 500, c.text);
+            self.ui.text(sub, rect(q.x, q.y + 28.0, w, 17.0), 11.5, 400, c.faint);
         }
         Some(r)
     }
@@ -124,27 +141,26 @@ impl List<'_, '_, '_> {
         }
     }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
-        let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
+        let w = items.iter().map(|i| self.ui.p.measure(i.0, 12.0, 600)).fold(0.0, f32::max) + 24.0;
         let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
         let Some(q) = self.row(title, sub, w) else { return };
-        let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
+        let r = rect(q.right() - w, q.cy() - 16.0, w, 32.0);
         let v: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
         let from = self.ui.out.spots.len();
         self.ui.segments(r, &v);
-        // Whoever cannot see the row hears which one it is.
         self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
     }
     fn button(&mut self, title: &str, sub: &str, label: &str, act: Act) {
-        let w = self.ui.p.measure(label, 13.0, 600) + 32.0;
+        let w = self.ui.p.measure(label, 12.5, 600) + 30.0;
         if let Some(q) = self.row(title, sub, w) {
-            self.ui.button(rect(q.right() - w, q.cy() - 16.0, w, 32.0), None, label, Kind::Normal, act).detail =
+            self.ui.button(rect(q.right() - w, q.cy() - 15.0, w, 30.0), None, label, Kind::Normal, act).detail =
                 [title, sub].iter().filter(|s| !s.is_empty()).map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
         }
     }
     fn field(&mut self, title: &str, sub: &str, f: Field, hint: &str) {
         let w = (self.a.w - 2.0 * ROW_PAD) * 0.36;
         if let Some(q) = self.row(title, sub, w) {
-            self.ui.field(rect(q.right() - w, q.cy() - 17.0, w, 34.0), f, hint, None, 13.0);
+            self.ui.field(rect(q.right() - w, q.cy() - 16.0, w, 32.0), f, hint, None, 13.0);
             if let Some(s) = self.ui.out.spots.last_mut() {
                 s.detail = title.into();
             }
@@ -152,10 +168,10 @@ impl List<'_, '_, '_> {
     }
     fn note(&mut self, s: &str) {
         let w = self.a.w - 8.0;
-        let h = self.ui.p.shared().measure(s, 12.5, 400, Some(w)).1;
-        let r = self.a.cut_top(h + 12.0);
+        let h = self.ui.p.shared().measure(s, 12.0, 400, Some(w)).1;
+        let r = self.a.cut_top(h + 10.0);
         if !self.dry {
-            self.ui.para(s, rect(r.x + 4.0, r.y + 4.0, w, h), 12.5, self.ui.c.dim);
+            self.ui.para(s, rect(r.x + 4.0, r.y + 3.0, w, h), 12.0, self.ui.c.dim);
         }
     }
 }
@@ -191,7 +207,7 @@ fn rows(l: &mut List, p: Page) {
     match p {
         Page::General => {
             l.section(tr("Basics"));
-            l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "English" => Lang::En, "Polski" => Lang::Pl));
+            l.pick(tr("Language"), "", picks!(cfg.general.language, general.language; tr("Automatic") => Lang::Auto, "Español" => Lang::Es, "English" => Lang::En));
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12));
@@ -251,11 +267,11 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
+            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray && *i != Island::Ai) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            if cfg.bar.order.contains(&Island::Disk) {
+            if cfg.bar.order.contains(&Island::Disk) || cfg.bar.order.contains(&Island::System) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
             l.section(tr("Apps"));
@@ -307,12 +323,6 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("For how long"), "", picks!(cfg.alerts.seconds, alerts.seconds; "4 s" => 4, "6 s" => 6, "10 s" => 10, "20 s" => 20));
             l.toggle(tr("Offer login codes"), tr("A code from a message is one click from the clipboard"), cfg.alerts.codes, |c| c.alerts.codes ^= true);
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
-            l.section("T3 Code");
-            l.pick(
-                tr("Agents"),
-                if st.found.t3.is_some() { tr("The pill tells, a click opens the thread") } else { tr("T3 Code is not on this computer") },
-                picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All),
-            );
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {
                 let k = id.clone();
@@ -336,6 +346,7 @@ fn rows(l: &mut List, p: Page) {
             );
             l.section(tr("All shortcuts"));
             for (k, t) in [
+                ("Win + Space", tr("Open Spotlight launcher")),
                 ("Win", tr("Start and search")),
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
@@ -347,70 +358,16 @@ fn rows(l: &mut List, p: Page) {
                 ("Esc", tr("Close")),
             ] {
                 if let Some(q) = l.row(t, "", 190.0) {
-                    let w = l.ui.p.measure(k, 12.5, 600) + 20.0;
-                    let r = rect(q.right() - w, q.cy() - 13.0, w, 26.0);
-                    l.ui.p.fill(r, 8.0, l.ui.c.track);
-                    l.ui.center(k, r, 12.5, 600, l.ui.c.dim);
+                    let w = l.ui.p.measure(k, 12.0, 600) + 20.0;
+                    let r = rect(q.right() - w, q.cy() - 12.5, w, 25.0);
+                    l.ui.p.fill(r, 7.0, l.ui.c.well);
+                    l.ui.p.stroke(r, 7.0, 1.0, l.ui.c.line);
+                    l.ui.center(k, r, 12.0, 600, l.ui.c.dim);
                 }
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
         }
-        Page::Ai => {
-            l.section(tr("Where the numbers come from"));
-            match st.found.t3 {
-                Some(n) => {
-                    let sub = format!("{} {}", tr("Found:"), plural(n as u64, "account with limits", "accounts with limits", ["konto z limitami", "konta z limitami", "kont z limitami"]));
-                    l.toggle("T3 Code", &sub, cfg.ai.t3, |c| c.ai.t3 ^= true)
-                }
-                None => {
-                    l.row("T3 Code", tr("Not on this PC. It knows the limits of all accounts you use in it"), 0.0);
-                }
-            }
-            if st.claude_ready {
-                l.row("Claude Code", tr("Connected: limits update while you use it"), 0.0);
-            } else {
-                l.button("Claude Code", tr("Reads your limits from its status line, never your account"), tr("Connect"), Act::ClaudeSetup);
-            }
-            l.toggle("Codex", tr("Reads what it writes down on this PC"), cfg.ai.codex, |c| c.ai.codex ^= true);
-            for (i, s) in cfg.ai.sources.iter().enumerate() {
-                let name = if s.starts_with("https://") { short_url(s) } else { flowbar_platform::util::file_stem(s) };
-                let sub = match st.found.own.get(i) {
-                    Some(0) => tr("No limits in there").to_string(),
-                    Some(n) => plural(*n as u64, "account with limits", "accounts with limits", ["konto z limitami", "konta z limitami", "kont z limitami"]),
-                    None => String::new(),
-                };
-                let gone = s.clone();
-                l.button(&name, &sub, tr("Remove"), Act::Set(Rc::new(move |c| c.ai.sources.retain(|x| *x != gone))));
-            }
-            l.field(tr("Something else"), tr("A JSON file or an https:// address"), Field::Limits, "C:\\…\\limits.json");
-            l.button(tr("Example of such a file"), tr("Any program or script can write one"), tr("Copy"), Act::Copy(EXAMPLE.into()));
-            if !st.accounts.is_empty() {
-                l.section(tr("Accounts"));
-                for (p, seat) in st.accounts.iter().zip(seats(&cfg.ai, &st.accounts)) {
-                    let used = p.main(cfg.ai.number, utc(st)).map_or(String::new(), |w| limit(&cfg.ai, w.used));
-                    let sub = if p.maker == p.name { used } else { format!("{}, {used}", p.maker) };
-                    let to = |s: Seat| -> Change {
-                        let id = p.id.clone();
-                        Rc::new(move |c: &mut Config| {
-                            c.ai.accounts.insert(id.clone(), s);
-                        })
-                    };
-                    l.pick(&p.name, &sub, &[(tr("On the bar"), Seat::Bar), (tr("In the panel"), Seat::Panel), (tr("Hidden"), Seat::Hidden)].map(|(n, s)| (n, seat == s, to(s))));
-                }
-            }
-            l.section(tr("On the bar"));
-            l.pick(
-                tr("How much to show"),
-                tr("A click always shows everything"),
-                picks!(cfg.ai.detail, ai.detail; tr("Only rings") => Detail::Rings, tr("Numbers") => Detail::Numbers, tr("Names too") => Detail::Names),
-            );
-            l.pick(tr("Numbers and rings show"), "", picks!(cfg.ai.count, ai.count; tr("What is left") => Count::Left, tr("What is used") => Count::Used));
-            l.pick(tr("Which limit"), "", picks!(cfg.ai.number, ai.number; tr("The most used") => Number::Fullest, tr("Session") => Number::Session, tr("Week") => Number::Week));
-            let on = cfg.bar.order.contains(&Island::Ai);
-            l.switch(tr("Show this island"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Ai) } else { c.bar.order.push(Island::Ai) })));
-            l.section(tr("Notifications"));
-            l.toggle(tr("Tell me about my limits"), tr("When one is nearly used up, and when it is back"), cfg.ai.warn, |c| c.ai.warn ^= true);
-        }
+        Page::Ai => {}
         Page::Feeds => {
             l.section(tr("Weather"));
             match &cfg.weather.town {
@@ -449,24 +406,42 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(flowbar_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {
-            l.section(flowbar_core::APP);
-            let title = format!("{} {}", tr("Version"), Version::own());
-            let _ = l.row(&title, "", 0.0);
+            // Dedicated Flowbar identity hero card
+            let hero = l.a.cut_top(96.0).inset(0.0, 4.0);
+            if !l.dry {
+                let c = l.ui.c;
+                l.ui.p.fill(hero, 12.0, c.card);
+                l.ui.p.stroke(hero, 12.0, 1.0, c.accent.alpha(0.32));
+                let mut q = hero.inset(18.0, 16.0);
+                let logo_box = q.cut_left(52.0).center(48.0, 48.0);
+                l.ui.p.fill(logo_box, 11.0, c.well);
+                l.ui.p.stroke(logo_box, 11.0, 1.0, c.line);
+                mark(l.ui, logo_box.center(26.0, 26.0));
+                q.cut_left(14.0);
+                let mut top = q.cut_top(26.0);
+                let ver = format!("{} {}", tr("Version"), Version::own());
+                let vw = l.ui.p.measure(&ver, 11.0, 600) + 14.0;
+                let vb = top.cut_right(vw).center(vw, 22.0);
+                l.ui.p.fill(vb, 6.0, c.accent.alpha(0.14));
+                l.ui.p.stroke(vb, 6.0, 1.0, c.accent.alpha(0.35));
+                l.ui.center(&ver, vb, 11.0, 600, c.accent);
+                l.ui.text(flowbar_core::APP, top, 18.0, 600, c.text);
+                l.ui.text(tr("Minimalist Windows 11 taskbar, live telemetry, and Spotlight in Rust"), q, 12.0, 400, c.dim);
+            }
+            l.a.cut_top(6.0);
+            l.button(tr("Source code"), "github.com/stekodev1/flowbar", tr("Open GitHub"), Act::Url("https://github.com/stekodev1/flowbar".into()));
             l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
             l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
         }
     }
 }
 
-/// Limits from anywhere, in the format of `usage::own`.
-const EXAMPLE: &str = r#"{"name": "Budget", "windows": [{"label": "Tokens", "used": 40, "of": 200, "resets_at": "2027-02-01", "minutes": 43200}]}"#;
-
 fn accent(l: &mut List) {
     let st = l.ui.st;
     let cur = st.cfg.look.accent.clone();
     let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) else { return };
     let c = l.ui.c;
-    let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
+    let choices = ["", "windows", "#6ea8fe", "#38bdf8", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80"];
     let mut x = q.right();
     for hex in choices.iter().rev() {
         let r = rect(x - 28.0, q.cy() - 13.0, 26.0, 26.0);
@@ -478,12 +453,13 @@ fn accent(l: &mut List) {
         };
         let own = st.look.accent.filter(|_| *hex == "windows").map(|c| flowbar_core::color::readable(flowbar_core::color::rgb(c)));
         let col = own.or(flowbar_core::color::Color::parse(hex)).unwrap_or(st.accent);
-        l.ui.p.circle(r.cx(), r.cy(), 10.0, col);
+        let swatch = r.center(20.0, 20.0);
+        l.ui.p.fill(swatch, 6.0, col);
         if !letter.is_empty() {
-            l.ui.center(letter, r, 11.0, 600, flowbar_core::color::rgb(0x101014));
+            l.ui.center(letter, swatch, 10.5, 600, flowbar_core::color::rgb(0x101014));
         }
         if *hex == cur {
-            l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+            l.ui.p.stroke(r.center(25.0, 25.0), 8.0, 1.8, c.text);
         }
         let v = hex.to_string();
         let name = match *hex {
@@ -491,7 +467,7 @@ fn accent(l: &mut List) {
             "windows" => tr("As in Windows"),
             _ => hex,
         };
-        l.ui.spot(r, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
+        l.ui.spot(r, name, 8.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
     }
 }
 

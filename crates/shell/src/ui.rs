@@ -428,5 +428,5 @@ pub fn bytes(n: u64) -> String {
         _ => (n / 1024.0, "KB"),
     };
     let s = if v >= 100.0 || u == "KB" { format!("{v:.0}") } else { format!("{v:.1}") };
-    format!("{} {u}", if flowbar_core::i18n::polish() { s.replace('.', ",") } else { s })
+    format!("{} {u}", if flowbar_core::i18n::locale() != flowbar_core::i18n::Locale::En { s.replace('.', ",") } else { s })
 }
