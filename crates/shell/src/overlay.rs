@@ -139,6 +139,7 @@ pub struct Overlay {
     /// Full-width native taskbar backdrop and 1px hairline border (used in Split mode).
     dock: SpriteVisual,
     dock_line: SpriteVisual,
+    dock_state: Option<(bool, bool, bool, i32, i32)>,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
     panels: ContainerVisual,
@@ -213,6 +214,7 @@ impl Overlay {
             _target: target,
             dock,
             dock_line,
+            dock_state: None,
             bars,
             panels,
             touch,
@@ -333,25 +335,29 @@ impl Overlay {
         let bottom = st.cfg.bar.edge == Edge::Bottom;
         let split = st.cfg.bar.layout == BarLayout::Split;
         let show_dock = split && self.side == Side::Here && !self.alone;
-        self.dock.SetIsVisible(show_dock)?;
-        self.dock_line.SetIsVisible(show_dock && !st.pal.dark)?;
-        if show_dock {
-            let dh = (layout::DOCK_H * self.scale).round();
-            let dw = self.m.w as f32;
-            let dy = if bottom { self.m.h as f32 - dh } else { 0.0 };
-            let ly = if bottom { dy } else { dh - 1.0 };
-            let bg = if st.pal.dark {
-                windows::UI::Color { A: 255, R: 14, G: 15, B: 19 }
-            } else {
-                windows::UI::Color { A: 255, R: 243, G: 244, B: 248 }
-            };
-            let ln = windows::UI::Color { A: 18, R: 0, G: 0, B: 0 };
-            self.dock.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(bg)?)?;
-            self.dock.SetOffset(windows_numerics::Vector3 { X: 0.0, Y: dy, Z: 0.0 })?;
-            self.dock.SetSize(windows_numerics::Vector2 { X: dw, Y: dh })?;
-            self.dock_line.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ln)?)?;
-            self.dock_line.SetOffset(windows_numerics::Vector3 { X: 0.0, Y: ly, Z: 0.0 })?;
-            self.dock_line.SetSize(windows_numerics::Vector2 { X: dw, Y: 1.0 })?;
+        let dock_key = (show_dock, st.pal.dark, bottom, self.m.w, self.m.h);
+        if self.dock_state != Some(dock_key) {
+            self.dock_state = Some(dock_key);
+            self.dock.SetIsVisible(show_dock)?;
+            self.dock_line.SetIsVisible(show_dock && !st.pal.dark)?;
+            if show_dock {
+                let dh = (layout::DOCK_H * self.scale).round();
+                let dw = self.m.w as f32;
+                let dy = if bottom { self.m.h as f32 - dh } else { 0.0 };
+                let ly = if bottom { dy } else { dh - 1.0 };
+                let bg = if st.pal.dark {
+                    windows::UI::Color { A: 255, R: 14, G: 15, B: 19 }
+                } else {
+                    windows::UI::Color { A: 255, R: 243, G: 244, B: 248 }
+                };
+                let ln = windows::UI::Color { A: 18, R: 0, G: 0, B: 0 };
+                self.dock.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(bg)?)?;
+                self.dock.SetOffset(windows_numerics::Vector3 { X: 0.0, Y: dy, Z: 0.0 })?;
+                self.dock.SetSize(windows_numerics::Vector2 { X: dw, Y: dh })?;
+                self.dock_line.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ln)?)?;
+                self.dock_line.SetOffset(windows_numerics::Vector3 { X: 0.0, Y: ly, Z: 0.0 })?;
+                self.dock_line.SetSize(windows_numerics::Vector2 { X: dw, Y: 1.0 })?;
+            }
         }
         let edge = if bottom { (0.5, 1.0) } else { (0.5, 0.0) };
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };

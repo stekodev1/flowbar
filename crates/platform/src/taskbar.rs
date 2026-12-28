@@ -103,16 +103,25 @@ pub fn hide() {
         }
     });
 }
-/// Hide what Explorer has shown again.
+/// Hide what Explorer has shown again. Checks `IsWindowVisible` before `OpenProcess` so it is near-zero cost when already hidden.
 pub fn cover() {
     if RETURNED.load(SeqCst) || !hidden() {
         return;
     }
-    for h in explorer_bars() {
-        unsafe {
-            if IsWindowVisible(h).as_bool() {
-                // Not waiting: if Explorer hangs, the bar must not hang with it.
-                let _ = ShowWindowAsync(h, SW_HIDE);
+    let me = unsafe { GetCurrentProcessId() };
+    unsafe {
+        for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+            let mut after = None;
+            while let Ok(h) = FindWindowExW(None, after, class, None) {
+                if IsWindowVisible(h).as_bool() {
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(h, Some(&mut pid));
+                    if pid != me && crate::util::process_path(pid).is_some_and(|p| p.to_lowercase().ends_with("\\explorer.exe")) {
+                        // Not waiting: if Explorer hangs, the bar must not hang with it.
+                        let _ = ShowWindowAsync(h, SW_HIDE);
+                    }
+                }
+                after = Some(h);
             }
         }
     }

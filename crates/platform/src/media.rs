@@ -70,6 +70,8 @@ pub enum Cmd {
     Other,
     Players,
     Preview(u64, Button),
+    /// Lightweight local Spotify window poll (never touches WinRT SMTC).
+    PollSpotify,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -324,90 +326,107 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut watch: Option<Watch> = None;
         let mut picked: Option<String> = None;
         let mut song = (String::new(), String::new(), None);
+        let mut smtc_cache: Option<Track> = None;
         let mut last: Option<Track> = None;
         let mut spotify_last: Option<(isize, String, String, String)> = None;
         let mut spotify_hwnd: Option<(isize, String)> = None;
         let mut last_sp_scan = Instant::now() - Duration::from_secs(10);
         let mut cmd = Cmd::Sessions;
-        let mut transports = Vec::new();
+        let mut transports: Vec<Transport> = Vec::new();
         let mut players = Vec::new();
         let mut sequence = 0;
         let mut all: Vec<Session> = vec![];
         loop {
-            if cmd == Cmd::Sessions {
-                all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
-                // A stale preview click must never control a replacement session.
-                transports = all
-                    .iter()
-                    .filter_map(|s| {
-                        sequence += 1;
-                        Transport::new(sequence, s.clone(), &own).ok()
-                    })
-                    .collect();
-            }
-            if let Cmd::Preview(key, button) = cmd {
-                if let Some(p) = transports.iter().find(|p| p.key == key) {
-                    let _ = p.press(button);
-                }
-            }
-            if matches!(cmd, Cmd::Sessions | Cmd::Players) {
-                let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
-                if players != next {
-                    players = next;
-                    post_players(players.clone());
-                }
-            }
-            let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
-            let ignored = |s: &Session| {
-                let n = name(s).to_lowercase();
-                n.contains("claude")
-            };
-            let is_playing = |s: &Session| s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
-            let eligible: Vec<Session> = all.iter().filter(|s| !ignored(s)).cloned().collect();
-            if cmd == Cmd::Other && eligible.len() > 1 {
-                let at = watch.as_ref().and_then(|w| eligible.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
-                picked = Some(name(&eligible[(at + 1) % eligible.len()]));
-            }
-            if matches!(cmd, Cmd::Sessions | Cmd::Players | Cmd::Changed | Cmd::Other) || watch.is_none() {
-                let active_playing = eligible.iter().find(|s| is_playing(s)).cloned();
-                let picked_session = picked.as_ref().and_then(|p| eligible.iter().find(|s| name(s) == *p).cloned());
-                let chosen = if matches!(cmd, Cmd::Other) {
-                    picked_session
-                } else {
-                    picked_session
-                        .filter(|s| is_playing(s) || active_playing.is_none())
-                        .or(active_playing)
-                        .or_else(|| m.GetCurrentSession().ok().filter(|s| !ignored(s)))
-                        .or_else(|| eligible.first().cloned())
-                };
-                if let Some(c) = &chosen {
-                    if is_playing(c) {
-                        picked = Some(name(c));
-                    }
-                }
-                let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
-                if !same {
-                    watch = chosen.and_then(|c| Watch::new(c, &own).ok());
-                    cmd = Cmd::Song;
-                }
-            }
-            if let Some(w) = &watch {
-                if cmd == Cmd::Song {
-                    if let Ok(p) = w.session.TryGetMediaPropertiesAsync().and_then(|a| a.join()) {
-                        let title = p.Title().map(|t| t.to_string()).unwrap_or_default();
-                        let artist = p.Artist().map(|t| t.to_string()).unwrap_or_default();
-                        let new = p.Thumbnail().ok().and_then(|t| cover(&t));
-                        // Keep the same picture object when nothing changed, so nothing is redrawn.
-                        let keep = song.0 == title && song.1 == artist && song.2.as_deref() == new.as_ref();
-                        if !keep {
-                            song = (title, artist, new.map(Arc::new));
+            if cmd != Cmd::PollSpotify {
+                if cmd == Cmd::Sessions {
+                    // Let rapid SessionsChanged bursts (browser tab switches) settle before RPC calls.
+                    std::thread::sleep(Duration::from_millis(40));
+                    while let Ok(next_cmd) = rx.try_recv() {
+                        if !matches!(next_cmd, Cmd::Sessions | Cmd::Players | Cmd::Changed) {
+                            cmd = next_cmd;
+                            break;
                         }
                     }
+                    all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                    // Reuse existing Transport handlers for unchanged sessions to avoid WinRT RPC churn.
+                    let mut old = std::mem::take(&mut transports);
+                    transports = all
+                        .iter()
+                        .filter_map(|s| {
+                            if let Some(i) = old.iter().position(|t| t.session == *s) {
+                                Some(old.remove(i))
+                            } else {
+                                sequence += 1;
+                                Transport::new(sequence, s.clone(), &own).ok()
+                            }
+                        })
+                        .collect();
                 }
-            } else {
-                song = Default::default();
+                if let Cmd::Preview(key, button) = cmd {
+                    if let Some(p) = transports.iter().find(|p| p.key == key) {
+                        let _ = p.press(button);
+                    }
+                }
+                if matches!(cmd, Cmd::Sessions | Cmd::Players) {
+                    let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
+                    if players != next {
+                        players = next;
+                        post_players(players.clone());
+                    }
+                }
+                let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
+                let ignored = |s: &Session| {
+                    let n = name(s).to_lowercase();
+                    n.contains("claude")
+                };
+                let is_playing = |s: &Session| s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|st| st == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
+                let eligible: Vec<Session> = all.iter().filter(|s| !ignored(s)).cloned().collect();
+                if cmd == Cmd::Other && eligible.len() > 1 {
+                    let at = watch.as_ref().and_then(|w| eligible.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
+                    picked = Some(name(&eligible[(at + 1) % eligible.len()]));
+                }
+                if matches!(cmd, Cmd::Sessions | Cmd::Players | Cmd::Changed | Cmd::Other) || watch.is_none() {
+                    let active_playing = eligible.iter().find(|s| is_playing(s)).cloned();
+                    let picked_session = picked.as_ref().and_then(|p| eligible.iter().find(|s| name(s) == *p).cloned());
+                    let chosen = if matches!(cmd, Cmd::Other) {
+                        picked_session
+                    } else {
+                        picked_session
+                            .filter(|s| is_playing(s) || active_playing.is_none())
+                            .or(active_playing)
+                            .or_else(|| m.GetCurrentSession().ok().filter(|s| !ignored(s)))
+                            .or_else(|| eligible.first().cloned())
+                    };
+                    if let Some(c) = &chosen {
+                        if is_playing(c) {
+                            picked = Some(name(c));
+                        }
+                    }
+                    let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
+                    if !same {
+                        watch = chosen.and_then(|c| Watch::new(c, &own).ok());
+                        cmd = Cmd::Song;
+                    }
+                }
+                if let Some(w) = &watch {
+                    if cmd == Cmd::Song {
+                        if let Ok(p) = w.session.TryGetMediaPropertiesAsync().and_then(|a| a.join()) {
+                            let title = p.Title().map(|t| t.to_string()).unwrap_or_default();
+                            let artist = p.Artist().map(|t| t.to_string()).unwrap_or_default();
+                            let new = p.Thumbnail().ok().and_then(|t| cover(&t));
+                            // Keep the same picture object when nothing changed, so nothing is redrawn.
+                            let keep = song.0 == title && song.1 == artist && song.2.as_deref() == new.as_ref();
+                            if !keep {
+                                song = (title, artist, new.map(Arc::new));
+                            }
+                        }
+                    }
+                } else {
+                    song = Default::default();
+                }
+                smtc_cache = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
             }
-            let smtc_now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
+            let smtc_now = smtc_cache.clone();
             let smtc_playing = smtc_now.as_ref().is_some_and(|t| t.playing);
             let sp_win = if !smtc_playing {
                 if spotify_hwnd.is_some() {
@@ -453,15 +472,17 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 if let Some((h, ..)) = &spotify_last {
                     spotify_cmd(*h, cmd);
                 }
-            } else if let Some(w) = &watch {
-                let s = &w.session;
-                let _ = match cmd {
-                    Cmd::Toggle => s.TryTogglePlayPauseAsync().map(|_| ()),
-                    Cmd::Next => s.TrySkipNextAsync().map(|_| ()),
-                    Cmd::Prev => s.TrySkipPreviousAsync().map(|_| ()),
-                    Cmd::Seek(t) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
-                    _ => Ok(()),
-                };
+            } else if cmd != Cmd::PollSpotify {
+                if let Some(w) = &watch {
+                    let s = &w.session;
+                    let _ = match cmd {
+                        Cmd::Toggle => s.TryTogglePlayPauseAsync().map(|_| ()),
+                        Cmd::Next => s.TrySkipNextAsync().map(|_| ()),
+                        Cmd::Prev => s.TrySkipPreviousAsync().map(|_| ()),
+                        Cmd::Seek(t) => s.TryChangePlaybackPositionAsync((t * TICKS) as i64).map(|_| ()),
+                        _ => Ok(()),
+                    };
+                }
             }
             let now = if using_spotify {
                 spotify_last.as_ref().map(|(_, exe, title, artist)| Track {
@@ -488,7 +509,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
             let wait_ms = if spotify_hwnd.is_some() { 1500 } else { 3000 };
             cmd = match rx.recv_timeout(Duration::from_millis(wait_ms)) {
                 Ok(c) => c,
-                Err(RecvTimeoutError::Timeout) => Cmd::Changed,
+                Err(RecvTimeoutError::Timeout) => Cmd::PollSpotify,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
             // Players announce every change several times over.

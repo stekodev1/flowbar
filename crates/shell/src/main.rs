@@ -25,6 +25,7 @@ mod win;
 use flowbar_platform::{taskbar, util};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+use windows::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS};
 use windows::Win32::UI::HiDpi::*;
 
 const HELP: &str = "flowbar [option]
@@ -54,6 +55,7 @@ fn main() {
         }
     };
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let _ = unsafe { SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) };
     let sys = util::system_look();
     flowbar_core::i18n::set_locale(if sys.spanish {
         flowbar_core::i18n::Locale::Es

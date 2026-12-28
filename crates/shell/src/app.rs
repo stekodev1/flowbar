@@ -478,6 +478,8 @@ impl App {
                     250
                 } else if widget.is_some() {
                     1000
+                } else if self.st.stats.cpu > 0.75 {
+                    3500
                 } else {
                     2000
                 },
@@ -1398,7 +1400,7 @@ impl App {
                 ["screenclippinghost.exe", "snippingtool.exe", "sharex.exe", "lightshot.exe", "greenshot.exe", "flameshot.exe"].iter().any(|k| p.ends_with(k))
             };
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| !is_snip(h) && wins::fullscreen(h) == Some(s.m.id)) {
+            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id) && !is_snip(h)) {
                 covered.push(s.m.id);
             }
         }
