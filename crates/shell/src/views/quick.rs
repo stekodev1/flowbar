@@ -71,7 +71,13 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         Quick::Main => main(ui, a),
         Quick::Tray => {
             let mut a = a;
-            head(ui, &mut a, tr("Show on the bar"), None);
+            let mut h = a.cut_top(36.0);
+            a.cut_top(12.0);
+            ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::Open(What::Quick(Quick::Main)));
+            h.cut_left(8.0);
+            ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::RESTART, tr("Look again"), Act::TrayRescan);
+            h.cut_right(4.0);
+            ui.text(tr("Show on the bar"), h, 15.0, 600, ui.c.text);
             let n = tray(ui.st).len();
             if n == 0 {
                 ui.center(tr("No tray icons"), a, 13.0, 400, ui.c.dim);
@@ -364,13 +370,14 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 let key = st.tray[i].pin_key.clone();
                 let label = tray_label(st, i);
                 let on = st.cfg.bar.tray_pins.contains(&key);
-                ui.p.fill(r, 13.0, c.card);
+                ui.p.fill(r, 10.0, c.card);
+                ui.p.stroke(r, 10.0, 1.0, c.line);
                 let mut row = r.inset(12.0, 0.0);
                 let sw = row.cut_right(46.0);
                 let hit_app = rect(r.x, r.y, sw.x - r.x, r.h);
-                let s = ui.spot(hit_app, &label, 13.0, Act::Tray(i));
+                let s = ui.spot(hit_app, &label, 10.0, Act::Tray(i));
                 s.alt = Act::TrayMenu(i);
-                ui.toggle(rect(sw.x, r.y, r.right() - sw.x, r.h), 12.0, 13.0, on, &label, toggle_pin(key));
+                ui.toggle(rect(sw.x, r.y, r.right() - sw.x, r.h), 12.0, 10.0, on, &label, toggle_pin(key));
                 ui.picture(&IconRef::File(format!("tray:{i}")), row.cut_left(22.0).center(16.0, 16.0));
                 row.cut_left(10.0);
                 row.cut_right(8.0);

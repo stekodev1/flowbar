@@ -146,7 +146,12 @@ impl Lister {
                 if t.is_empty() {
                     return None;
                 }
-                let o = owners.entry(id(h)).or_insert_with(|| owner_of(h)).clone();
+                let key = id(h);
+                let stale_uwp = owners.get(&key).is_some_and(|o| o.exe.is_empty() || o.exe.to_lowercase().ends_with("\\applicationframehost.exe"));
+                if stale_uwp {
+                    owners.remove(&key);
+                }
+                let o = owners.entry(key).or_insert_with(|| owner_of(h)).clone();
                 let monitor = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize };
                 Some(Win { hwnd: id(h), title: t, aumid: o.aumid, exe: o.exe, pid: o.pid, minimized: unsafe { IsIconic(h).as_bool() }, monitor })
             })
@@ -442,6 +447,7 @@ thread_local! {
     static POST: RefCell<Option<Post<Change>>> = const { RefCell::new(None) };
     static FOLLOWED: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
     static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
+    static LIST_AT: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
@@ -465,13 +471,23 @@ pub fn watch(post: Post<Change>) {
                 MOVED.set(Some(now));
                 Change::Moved
             }
-            EVENT_OBJECT_SHOW => {
-                if !matches!(class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
-                    return;
+            EVENT_OBJECT_SHOW | EVENT_OBJECT_HIDE => {
+                if ev == EVENT_OBJECT_SHOW && matches!(class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                    // Never throttle across primary/secondary taskbars so multi-monitor Explorer bars
+                    // shown together are all immediately hidden.
+                    Change::Taskbar
+                } else {
+                    // Catch apps reopened from or minimized to the system tray via SW_SHOW / SW_HIDE.
+                    if unsafe { GetAncestor(h, GA_ROOT) } != h {
+                        return;
+                    }
+                    let now = Instant::now();
+                    if LIST_AT.get().is_some_and(|t| now - t < MOVES) {
+                        return;
+                    }
+                    LIST_AT.set(Some(now));
+                    Change::List
                 }
-                // Never throttle across primary/secondary taskbars so multi-monitor Explorer bars
-                // shown together are all immediately hidden.
-                Change::Taskbar
             }
             _ => Change::List,
         };
@@ -503,7 +519,7 @@ pub fn watch(post: Post<Change>) {
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
             (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
-            (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
+            (EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE),
         ] {
             SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }

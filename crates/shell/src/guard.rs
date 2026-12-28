@@ -47,7 +47,9 @@ pub fn watch(pid: u32) {
     }
     let second = Duration::from_secs(1);
     std::thread::sleep(second * 2);
-    taskbar::settle();
+    if !running() {
+        taskbar::settle();
+    }
     // Come back after a crash, but not in circles, and not when somebody ended it on purpose.
     let (code, lived) = code;
     if (code == PANIC || code >= 0xC000_0000) && lived > 60 {

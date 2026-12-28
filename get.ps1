@@ -25,8 +25,16 @@ try {
     }
     Write-Host "[Flowbar] SHA-256 verified ($($actual.Substring(0, 12))...)" -ForegroundColor Green
 
+    $installed = Join-Path $env:LOCALAPPDATA 'Programs\Flowbar\flowbar.exe'
+    if ((Get-Process flowbar -ErrorAction SilentlyContinue) -and (Test-Path $installed)) {
+        & $installed --quit
+        for ($i = 0; $i -lt 15; $i++) {
+            if (-not (Get-Process flowbar -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 100
+        }
+    }
     Get-Process flowbar -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 300
 
     Write-Host '[Flowbar] Installing and launching...' -ForegroundColor Cyan
     & $exePath --install

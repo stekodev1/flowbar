@@ -15,8 +15,16 @@ try {
     if (-not (Test-Path $exe)) { throw "Binary not found: $exe" }
 
     Write-Host '[Flowbar] Stopping any running instance...' -ForegroundColor DarkGray
+    $installed = Join-Path $env:LOCALAPPDATA 'Programs\Flowbar\flowbar.exe'
+    if ((Get-Process flowbar -ErrorAction SilentlyContinue) -and (Test-Path $installed)) {
+        & $installed --quit
+        for ($i = 0; $i -lt 15; $i++) {
+            if (-not (Get-Process flowbar -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 100
+        }
+    }
     Get-Process flowbar -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 300
 
     Write-Host '[Flowbar] Installing to %LOCALAPPDATA%\Programs\Flowbar and launching...' -ForegroundColor Cyan
     & $exe --install

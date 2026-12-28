@@ -741,6 +741,9 @@ impl App {
             }
             Ev::Power => self.power(),
             Ev::Explorer => {
+                if tray::own_broadcast() {
+                    return;
+                }
                 // A new taskbar knows nothing about the old one, nor about our strips.
                 if !self.run.trial {
                     taskbar::cover_again();
@@ -1650,6 +1653,11 @@ impl App {
                     }
                     Quick::Main => {
                         let _ = self.to.net.send(net::Cmd::Refresh);
+                    }
+                    Quick::Tray => {
+                        if self.st.tray.iter().filter(|i| i.available()).count() <= 3 {
+                            tray::rescan();
+                        }
                     }
                     _ => {}
                 }

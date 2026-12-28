@@ -4,11 +4,12 @@ use crate::image::{self, Pixels};
 use crate::util::{hwnd, id, text};
 use crate::Post;
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering::Relaxed};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -124,7 +125,9 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             false
         }),
         ADD | MODIFY => {
-            if r.what == MODIFY && at.is_none() {
+            // Adopt pre-existing tray icons that send NIM_MODIFY carrying a real HICON after startup.
+            let adoptable = r.flags & NIF_ICON.0 != 0 && r.hicon != 0;
+            if r.what == MODIFY && at.is_none() && !adoptable {
                 return None;
             }
             let i = at.unwrap_or_else(|| {
@@ -166,6 +169,32 @@ struct Host {
 }
 thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+static SELF_BROADCAST: AtomicU64 = AtomicU64::new(0);
+
+/// `true` briefly while Flowbar itself is broadcasting `TaskbarCreated` to collect tray icons.
+pub fn own_broadcast() -> bool {
+    let t = SELF_BROADCAST.load(Relaxed);
+    t != 0 && unsafe { GetTickCount64() }.saturating_sub(t) < 2500
+}
+
+unsafe fn broadcast_created(h: HWND) {
+    unsafe {
+        let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SELF_BROADCAST.store(GetTickCount64(), Relaxed);
+        let msg = RegisterWindowMessageW(w!("TaskbarCreated"));
+        let _ = SendNotifyMessageW(HWND_BROADCAST, msg, WPARAM(0), LPARAM(0));
+    }
+}
+
+/// Ask running apps to re-announce their tray icons to Flowbar.
+pub fn rescan() {
+    let h = WINDOW.load(Relaxed);
+    if h != 0 {
+        unsafe {
+            let _ = PostMessageW(Some(hwnd(h)), WM_RESCAN, WPARAM(0), LPARAM(0));
+        }
+    }
+}
 
 fn explorer() -> Option<HWND> {
     crate::taskbar::explorer_bars().into_iter().next()
@@ -193,6 +222,8 @@ unsafe fn lend_tasks(h: HWND) {
 }
 
 const RAISE: usize = 1;
+const RESCAN_TIMER: usize = 2;
+const WM_RESCAN: u32 = WM_APP + 10;
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
@@ -227,6 +258,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
                 ok
             }
+            WM_TIMER if w.0 == RESCAN_TIMER => {
+                let _ = KillTimer(Some(h), RESCAN_TIMER);
+                broadcast_created(h);
+                LRESULT(0)
+            }
             WM_TIMER => {
                 lend_tasks(h);
                 // Explorer raises its own window now and then; whoever is in front gets the icons.
@@ -242,6 +278,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 if let Some((p, i)) = dead {
                     p(Event::Icons(i));
                 }
+                LRESULT(0)
+            }
+            WM_RESCAN => {
+                broadcast_created(h);
                 LRESULT(0)
             }
             WM_CLOSE => {
@@ -279,7 +319,9 @@ pub fn start(post: Post<Event>) {
         let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         WINDOW.store(id(h), Relaxed);
         SetTimer(Some(h), RAISE, 2000, None);
-        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        broadcast_created(h);
+        // Second clean pass after Explorer/taskbar::hide settles so pre-existing apps never miss it.
+        SetTimer(Some(h), RESCAN_TIMER, 1800, None);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);
