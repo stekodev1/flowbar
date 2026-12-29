@@ -24,6 +24,7 @@ fn tray_label(st: &State, i: usize) -> String {
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn toggle_pin(key: String) -> Act {
     Act::Set(Rc::new(move |cfg| cfg.bar.toggle_tray_pin(&key)))
 }
@@ -50,7 +51,20 @@ fn brightness_never_controls_a_different_screen() {
     assert_eq!(brightness(&st, ctx).unwrap().level, 0.3);
 }
 
+const TRAY_PAD: f32 = 10.0;
+const TRAY_CELL: f32 = 40.0;
+const TRAY_GAP: f32 = 6.0;
+const TRAY_HEAD: f32 = 24.0;
+
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
+    if q == Quick::Tray {
+        let n = tray(st).len();
+        let cols = n.clamp(3, 5) as f32;
+        let rows = n.max(1).div_ceil(cols as usize) as f32;
+        let w = TRAY_PAD * 2.0 + cols * TRAY_CELL + (cols - 1.0) * TRAY_GAP;
+        let h = (TRAY_PAD * 2.0 + TRAY_HEAD + 6.0 + rows * TRAY_CELL + (rows - 1.0).max(0.0) * TRAY_GAP).min(320.0);
+        return (w, h.min(ctx.h - 24.0));
+    }
     let h = match q {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
@@ -58,7 +72,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
-        Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
+        Quick::Tray => 0.0,
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
@@ -66,25 +80,27 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
 }
 
 pub fn draw(ui: &mut Ui, q: Quick) {
+    if q == Quick::Tray {
+        let mut a = ui.p.area().inset(TRAY_PAD, TRAY_PAD);
+        let mut h = a.cut_top(TRAY_HEAD);
+        a.cut_top(6.0);
+        ui.icon_button(h.cut_right(24.0).center(24.0, 24.0), g::RESTART, tr("Look again"), Act::TrayRescan);
+        h.cut_left(2.0);
+        ui.text(tr("Tray icons"), h, 11.5, 600, ui.c.dim);
+        let items = tray(ui.st);
+        if items.is_empty() {
+            ui.center(tr("No tray icons"), a, 12.0, 400, ui.c.dim);
+            return;
+        }
+        let cols = items.len().clamp(3, 5);
+        let rows = items.len().div_ceil(cols) as f32;
+        ui.out.body = Some((a, rows * TRAY_CELL + (rows - 1.0).max(0.0) * TRAY_GAP));
+        return;
+    }
     let a = ui.p.area().inset(PAD, PAD);
     match q {
         Quick::Main => main(ui, a),
-        Quick::Tray => {
-            let mut a = a;
-            let mut h = a.cut_top(36.0);
-            a.cut_top(12.0);
-            ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::Open(What::Quick(Quick::Main)));
-            h.cut_left(8.0);
-            ui.icon_button(h.cut_right(32.0).center(30.0, 30.0), g::RESTART, tr("Look again"), Act::TrayRescan);
-            h.cut_right(4.0);
-            ui.text(tr("Show on the bar"), h, 15.0, 600, ui.c.text);
-            let n = tray(ui.st).len();
-            if n == 0 {
-                ui.center(tr("No tray icons"), a, 13.0, 400, ui.c.dim);
-            } else {
-                ui.out.body = Some((a, n as f32 * 46.0));
-            }
-        }
+        Quick::Tray => {}
         Quick::Wifi => wifi(ui, a),
         Quick::Bluetooth => bluetooth(ui, a),
         Quick::Sound => {
@@ -365,23 +381,22 @@ pub fn body(ui: &mut Ui, q: Quick) {
     let mut a = ui.p.area();
     match q {
         Quick::Tray => {
-            for i in tray(st) {
-                let r = a.cut_top(46.0).inset(0.0, 2.0);
-                let key = st.tray[i].pin_key.clone();
-                let label = tray_label(st, i);
-                let on = st.cfg.bar.tray_pins.contains(&key);
-                ui.p.fill(r, 10.0, c.card);
-                ui.p.stroke(r, 10.0, 1.0, c.line);
-                let mut row = r.inset(12.0, 0.0);
-                let sw = row.cut_right(46.0);
-                let hit_app = rect(r.x, r.y, sw.x - r.x, r.h);
-                let s = ui.spot(hit_app, &label, 10.0, Act::Tray(i));
-                s.alt = Act::TrayMenu(i);
-                ui.toggle(rect(sw.x, r.y, r.right() - sw.x, r.h), 12.0, 10.0, on, &label, toggle_pin(key));
-                ui.picture(&IconRef::File(format!("tray:{i}")), row.cut_left(22.0).center(16.0, 16.0));
-                row.cut_left(10.0);
-                row.cut_right(8.0);
-                ui.text(&label, row, 13.0, 500, c.text);
+            let items = tray(st);
+            let cols = items.len().clamp(3, 5);
+            for chunk in items.chunks(cols) {
+                let row = a.cut_top(TRAY_CELL);
+                for (col, &i) in chunk.iter().enumerate() {
+                    let x = row.x + col as f32 * (TRAY_CELL + TRAY_GAP);
+                    let tile = rect(x, row.y, TRAY_CELL, TRAY_CELL);
+                    let label = tray_label(st, i);
+                    ui.p.fill(tile, 9.0, c.card);
+                    ui.p.stroke(tile, 9.0, 1.0, c.line);
+                    let s = ui.spot(tile, &label, 9.0, Act::Tray(i));
+                    s.alt = Act::TrayMenu(i);
+                    s.tip = Some(label);
+                    ui.picture(&IconRef::File(format!("tray:{i}")), tile.center(18.0, 18.0));
+                }
+                a.cut_top(TRAY_GAP);
             }
         }
         Quick::Wifi => {
